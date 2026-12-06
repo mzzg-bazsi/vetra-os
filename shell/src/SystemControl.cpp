@@ -8,6 +8,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMap>
 #include <QLoggingCategory>
 #include <QNetworkInterface>
 #include <QPainter>
@@ -73,21 +74,6 @@ QStringList splitTerse(const QString &line) {
 
 // ------------------------------------------------------------------ audio
 
-AudioControl::AudioControl(Settings *settings, QObject *parent) : QObject(parent), m_settings(settings) {
-    m_eqDebounce.setSingleShot(true);
-    m_eqDebounce.setInterval(60);   // slider drags send many values; pw-cli once per frame-ish
-    connect(&m_eqDebounce, &QTimer::timeout, this, &AudioControl::applyEq);
-    connect(settings, &Settings::changed, this, [this](const QString &key) {
-        if (key == "audioVolume" || key == "audioMuted") applyVolume();
-        else if (key.startsWith("eq")) m_eqDebounce.start();
-    });
-}
-
-void AudioControl::applyAll() {
-    applyOutput();
-    applyEq();
-}
-
 namespace {
 QString outputLabel(const QString &name, const QString &description) {
     const QString n = name.toLower();
@@ -104,6 +90,23 @@ QString metadataName(const QJsonValue &v) {
     return QJsonDocument::fromJson(v.toString().toUtf8()).object().value("name").toString();
 }
 } // namespace
+
+
+AudioControl::AudioControl(Settings *settings, QObject *parent) : QObject(parent), m_settings(settings) {
+    m_eqDebounce.setSingleShot(true);
+    m_eqDebounce.setInterval(60);   // slider drags send many values; pw-cli once per frame-ish
+    connect(&m_eqDebounce, &QTimer::timeout, this, &AudioControl::applyEq);
+    connect(settings, &Settings::changed, this, [this](const QString &key) {
+        if (key == "audioVolume" || key == "audioMuted") applyVolume();
+        else if (key.startsWith("eq")) m_eqDebounce.start();
+    });
+}
+
+void AudioControl::applyAll() {
+    applyOutput();
+    applyEq();
+}
+
 
 void AudioControl::refreshOutputs() {
     run("pw-dump", {}, [this](bool ok, const QString &out) {
@@ -172,9 +175,40 @@ void AudioControl::applyOutput() {
 }
 
 void AudioControl::applyVolume() {
-    const double v = m_settings->value("audioVolume").toInt() / 100.0;
-    run("wpctl", {"set-volume", "@DEFAULT_AUDIO_SINK@", QString::number(v, 'f', 2)}, {}, this);
-    run("wpctl", {"set-mute", "@DEFAULT_AUDIO_SINK@", m_settings->value("audioMuted").toBool() ? "1" : "0"}, {}, this);
+    // By node id, not @DEFAULT_AUDIO_SINK@: with the EQ smart filter in front that resolved to the
+    // filter, so the jack itself stayed at its own (muted) state. The EQ is kept at unity.
+    const QString volume = QString::number(m_settings->value("audioVolume").toInt() / 100.0, 'f', 2);
+    const QString mute = m_settings->value("audioMuted").toBool() ? "1" : "0";
+    run("pw-dump", {}, [this, volume, mute](bool ok, const QString &out) {
+        if (!ok) return;
+        QString current;
+        QMap<QString, int> ids;   // node.name -> id of every output (EQ included)
+        for (const QJsonValue &v : QJsonDocument::fromJson(out.toUtf8()).array()) {
+            const QJsonObject o = v.toObject();
+            const QString type = o.value("type").toString();
+            if (type == "PipeWire:Interface:Node") {
+                const QJsonObject props = o["info"].toObject()["props"].toObject();
+                if (props["media.class"].toString() == "Audio/Sink")
+                    ids.insert(props["node.name"].toString(), o.value("id").toInt());
+            } else if (type == "PipeWire:Interface:Metadata") {
+                for (const QJsonValue &m : o["metadata"].toArray()) {
+                    const QJsonObject e = m.toObject();
+                    if (e["key"].toString() == "default.audio.sink") current = metadataName(e["value"]);
+                }
+            }
+        }
+        if (ids.contains(kEqSink)) {
+            const QString eq = QString::number(ids.take(kEqSink));
+            run("wpctl", {"set-volume", eq, "1.0"}, {}, this);
+            run("wpctl", {"set-mute", eq, "0"}, {}, this);
+        }
+        // The chosen output, else every hardware output (there is normally just the jack).
+        const QList<int> targets = ids.contains(current) ? QList<int>{ids.value(current)} : ids.values();
+        for (int id : targets) {
+            run("wpctl", {"set-volume", QString::number(id), volume}, {}, this);
+            run("wpctl", {"set-mute", QString::number(id), mute}, {}, this);
+        }
+    }, this);
 }
 
 void AudioControl::applyEq() {
