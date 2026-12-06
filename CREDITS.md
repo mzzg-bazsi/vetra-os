@@ -15,6 +15,7 @@ szerepel, a szerzőjével és a licencével együtt.
 | Concentus (inside DiPlay, `org/concentus`) | Logan Stromberg; based on Opus by Xiph.Org Foundation, CSIRO, Skype and others | BSD-3-Clause | Opus audio decoding/encoding in pure Java |
 | [aasdk](https://github.com/opencardev/aasdk) (`engines/aa/aasdk`, git submodule) | Michal Szwaj (f1x.studio), the OpenCarDev team and contributors | GPL-3.0 | Android Auto protocol: USB accessory mode, TCP transport, TLS, channels, protobuf messages |
 | [openauto](https://github.com/opencardev/openauto) (not bundled; used as reference) | Michal Szwaj (f1x.studio), the OpenCarDev team and contributors | GPL-3.0 | The Android Auto engine's session, service and wireless Bluetooth hand-off logic follows openauto's `AndroidAutoEntity`, `Service/*`, `App` and `btservice` (credited in each source file) |
+| [ChairPlay](https://github.com/NumberOneBot/ChairPlay) (not bundled, no code used; read as reference) | Oleksiy Strelets (NumberOneBot) | see its repository | Showed that the wireless iPhone opens CarPlay audio only when the receiver offers an Opus microphone format |
 
 ## Libraries and system / Könyvtárak és rendszer
 

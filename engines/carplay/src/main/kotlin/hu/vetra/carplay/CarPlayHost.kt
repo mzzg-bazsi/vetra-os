@@ -251,6 +251,12 @@ class CarPlayHost(
             main = AirPlayDisplayConfig(widthPixels = d.width and 1.inv(), heightPixels = d.height and 1.inv(),
                 widthPhysicalMm = mmW, heightPhysicalMm = mmH, fps = 60),
             rightHandDrive = rightHand,
+            // Offer a (Opus) microphone even though the Pi has none: without an input format the
+            // wireless iPhone opens no audio stream and plays on its own speaker. Finding from
+            // ChairPlay by NumberOneBot (carplay/CarPlayConfig.kt); the media engine keeps its
+            // microphone off, so nothing is recorded.
+            microphone = true,
+            microphoneOpus = true,
             manufacturer = "Vetra",
             model = "VetraOS",
             oemLabel = DEVICE_NAME,
