@@ -4,6 +4,7 @@ import com.shilapi.xcertplay.airplay.AirPlayConfig
 import com.shilapi.xcertplay.airplay.AirPlayContact
 import com.shilapi.xcertplay.airplay.AirPlayDeviceInfo
 import com.shilapi.xcertplay.airplay.AirPlayDisplayConfig
+import com.shilapi.xcertplay.airplay.AirPlayIcon
 import com.shilapi.xcertplay.airplay.AirPlayIdentity
 import com.shilapi.xcertplay.airplay.AirPlaySession
 import com.shilapi.xcertplay.airplay.AirPlaySessionListener
@@ -253,6 +254,7 @@ class CarPlayHost(
             manufacturer = "Vetra",
             model = "VetraOS",
             oemLabel = DEVICE_NAME,
+            icons = OEM_ICONS,
         )
     }
 
@@ -293,9 +295,13 @@ class CarPlayHost(
     override fun onTouch(action: Int, points: List<Triple<Int, Int, Int>>) {
         val s = session ?: return
         synchronized(touches) {
+            // The shell sends video pixels; DiPlay wants 0..1 and scales by the declared display size.
+            val w = (display.width and 1.inv()).coerceAtLeast(1).toDouble()
+            val h = (display.height and 1.inv()).coerceAtLeast(1).toDouble()
             for ((id, x, y) in points) {
                 val slot = id % TOUCH_SLOTS
-                touches[slot] = AirPlayContact(slot, x.toDouble(), y.toDouble(), down = action == 0 || action == 1)
+                touches[slot] = AirPlayContact(slot, (x / w).coerceIn(0.0, 1.0), (y / h).coerceIn(0.0, 1.0),
+                    down = action == 0 || action == 1)
             }
             s.sendTouch(touches.values.toList())
             if (action >= 2) points.forEach { touches.remove(it.first % TOUCH_SLOTS) }
@@ -331,5 +337,9 @@ class CarPlayHost(
         // The AirPlay receiver version DiPlay announces (common/.../CarPlayHostActivity.kt).
         const val SOURCE_VERSION = "950.7.1"
         private val TOUCH_SLOTS = com.shilapi.xcertplay.airplay.AirPlayHid.TOUCH_CONTACTS
+        // The icon of CarPlay's "back to the car" button (Vetra logo, rendered from shell/assets/logo.svg).
+        private val OEM_ICONS = listOf(120, 180, 256).mapNotNull { size ->
+            CarPlayHost::class.java.getResourceAsStream("/icons/oem-$size.png")?.use { AirPlayIcon(size, size, it.readBytes()) }
+        }
     }
 }
