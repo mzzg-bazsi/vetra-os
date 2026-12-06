@@ -35,6 +35,7 @@ Item {
         id: video
         anchors.fill: parent
         visible: root.engine.hasVideo
+        forceAspectRatio: false   // fill the panel: the stream is in its physical (non-square pixel) aspect
         Component.onCompleted: root.engine.attachVideo(video)
     }
 
