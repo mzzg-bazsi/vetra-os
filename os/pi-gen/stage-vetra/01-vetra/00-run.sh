@@ -22,7 +22,6 @@ systemctl disable getty@tty1.service
 systemctl mask getty@tty1.service
 systemctl enable vetra-firstboot.service vetra-shell.service vetra-carplay.service vetra-aa.service
 systemctl enable bluetooth.service avahi-daemon.service NetworkManager.service
-loginctl enable-linger vetra || true
 plymouth-set-default-theme vetra
 update-initramfs -u
 CHROOT
