@@ -38,19 +38,16 @@ Item {
         Component.onCompleted: root.engine.attachVideo(video)
     }
 
-    // Where the video actually is on screen (aspect-fit, centred).
+    // The video is stretched over the whole view (the phone renders for the panel's physical aspect).
     readonly property size videoSize: engine.videoSize.width > 0 ? engine.videoSize : Qt.size(width, height)
-    readonly property real fit: Math.min(width / videoSize.width, height / videoSize.height)
-    readonly property real offX: (width - videoSize.width * fit) / 2
-    readonly property real offY: (height - videoSize.height * fit) / 2
 
     function toVideo(points) {
         const out = []
         for (let i = 0; i < points.length; ++i) {
             const p = points[i]
             out.push({ id: p.pointId % 256,
-                       x: Math.round(Math.max(0, Math.min(videoSize.width - 1, (p.x - offX) / fit))),
-                       y: Math.round(Math.max(0, Math.min(videoSize.height - 1, (p.y - offY) / fit))) })
+                       x: Math.round(Math.max(0, Math.min(videoSize.width - 1, p.x * videoSize.width / width))),
+                       y: Math.round(Math.max(0, Math.min(videoSize.height - 1, p.y * videoSize.height / height))) })
         }
         return out
     }

@@ -55,14 +55,26 @@ class CarPlayHost(
     private val pairings = PairingStore { id, key -> store.savePairing(id, key) }.also { p ->
         store.pairings().forEach { (id, key) -> p.save(id, key) }
     }
-    private val media = MediaBridge(shell) { display.width to display.height }
+    private val media = MediaBridge(shell) { display.streamWidth to display.streamHeight }
     private val engine = CarPlayMediaEngine(media)
     private val bonjour = Bonjour()
     private val tunnelExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "iap2-tunnel").apply { isDaemon = true } }
     private var server: ServerSocket? = null
     private val touches = HashMap<Int, AirPlayContact>()
 
-    data class Display(val width: Int, val height: Int, val dpi: Int)
+    data class Display(val width: Int, val height: Int, val dpi: Int) {
+        // 800x480 7" panels (Pi v1 and the common clones) are 154x86 mm: the pixels are not square,
+        // so the dpi estimate would make CarPlay draw everything ~8 % too wide.
+        private val panel800 = width == 800 && height == 480
+        val mmW = if (panel800) 154 else (width * 25.4 / dpi).toInt()
+        val mmH = if (panel800) 86 else (height * 25.4 / dpi).toInt()
+        // Ask the iPhone for at least 720 lines in the panel's physical aspect; the shell scales the
+        // picture onto the panel, which is sharper than CarPlay's own low-res layout and undoes the
+        // non-square pixels.
+        val streamHeight = maxOf(height, 720) and 1.inv()
+        val streamWidth = if (height >= 720) width and 1.inv()
+            else (streamHeight * mmW / mmH / 16) * 16   // 800x480 -> 1280x720
+    }
 
     // ------------------------------------------------------------------ main loop
 
@@ -240,16 +252,16 @@ class CarPlayHost(
 
     private fun airPlayConfig(deviceId: String, btMac: String): AirPlayConfig {
         val d = display
-        // Physical size from the panel's dpi; CarPlay uses it to pick its UI scale.
-        val mmW = (d.width * 25.4 / d.dpi).toInt()
-        val mmH = (d.height * 25.4 / d.dpi).toInt()
         return AirPlayConfig(
             deviceName = DEVICE_NAME,
             deviceId = deviceId,
             btMac = btMac,
             sourceVersion = SOURCE_VERSION,
-            main = AirPlayDisplayConfig(widthPixels = d.width and 1.inv(), heightPixels = d.height and 1.inv(),
-                widthPhysicalMm = mmW, heightPhysicalMm = mmH, fps = 60,
+            main = AirPlayDisplayConfig(widthPixels = d.streamWidth, heightPixels = d.streamHeight,
+                // CarPlay uses the physical size for its UI scale and pixel aspect.
+                widthPhysicalMm = d.mmW, heightPhysicalMm = d.mmH,
+                // The Pi decodes in software: 30 fps for streams above the panel's size.
+                fps = if (d.streamHeight > d.height) 30 else 60,
                 // Square corners: the picture fills the rectangular panel instead of CarPlay's
                 // rounded mask (DiPlay's option; ChairPlay uses it the same way).
                 mainDisplayCornerMasks = true),
@@ -305,8 +317,8 @@ class CarPlayHost(
         val s = session ?: return
         synchronized(touches) {
             // The shell sends video pixels; DiPlay wants 0..1 and scales by the declared display size.
-            val w = (display.width and 1.inv()).coerceAtLeast(1).toDouble()
-            val h = (display.height and 1.inv()).coerceAtLeast(1).toDouble()
+            val w = display.streamWidth.coerceAtLeast(1).toDouble()
+            val h = display.streamHeight.coerceAtLeast(1).toDouble()
             for ((id, x, y) in points) {
                 val slot = id % TOUCH_SLOTS
                 touches[slot] = AirPlayContact(slot, (x / w).coerceIn(0.0, 1.0), (y / h).coerceIn(0.0, 1.0),

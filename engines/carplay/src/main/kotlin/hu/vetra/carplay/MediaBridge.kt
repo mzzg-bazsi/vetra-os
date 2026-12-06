@@ -51,6 +51,7 @@ class MediaBridge(private val shell: ShellLink, private val sizeProvider: () -> 
     override fun onAudioStarted(id: AudioStreamId, format: AudioFormat, firstSample: Int) {
         val index = streams.computeIfAbsent(id) { nextIndex() }
         formats[id] = format
+        Log.i("CarPlay audio start: ${id.audioType} codec=${format.codec} ${format.sampleRate} Hz x${format.channels} -> stream $index")
         val purpose = when (id.audioType.lowercase()) {
             "media" -> "media"
             "telephony" -> "call"
@@ -83,6 +84,7 @@ class MediaBridge(private val shell: ShellLink, private val sizeProvider: () -> 
     }
 
     override fun onAudioStopped(id: AudioStreamId) {
+        Log.i("CarPlay audio stop: ${id.audioType}")
         streams.remove(id)?.let { shell.audioStop(it) }
         formats.remove(id)
     }

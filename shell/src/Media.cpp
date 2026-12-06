@@ -123,7 +123,7 @@ void VideoPipeline::start() {
     const QByteArray desc =
         "appsrc name=src is-live=true format=time do-timestamp=true max-bytes=8388608 "
         "caps=video/x-h264,stream-format=byte-stream,alignment=au "
-        "! h264parse ! " + decoder + " ! " + upload + " ! qml6glsink name=sink sync=false";
+        "! h264parse ! " + decoder + " ! " + upload + " ! qml6glsink name=sink sync=false force-aspect-ratio=false";
     qCInfo(lcMedia) << "video pipeline:" << desc;
     GError *err = nullptr;
     m_pipeline = gst_parse_launch(desc.constData(), &err);
@@ -233,7 +233,9 @@ AudioPipeline::AudioPipeline(const QVariantMap &config, QObject *parent)
     gst_app_src_set_caps(GST_APP_SRC(m_src), caps);
     gst_caps_unref(caps);
     watchErrors(m_pipeline, [](const QString &) {});
-    gst_element_set_state(m_pipeline, GST_STATE_PLAYING);
+    const GstStateChangeReturn r = gst_element_set_state(m_pipeline, GST_STATE_PLAYING);
+    qCWarning(lcMedia) << "audio stream" << m_purpose << config.value("codec") << config.value("rate")
+                       << "state change:" << r;
 }
 
 AudioPipeline::~AudioPipeline() {
