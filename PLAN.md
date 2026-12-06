@@ -1,11 +1,11 @@
-# Pult OS – terv
+# Vetra OS – terv
 
 Asztalra tehető CarPlay + Android Auto kijelző Raspberry Pi 4-re (2 GB), hivatalos 7"-os DSI
 érintőkijelzővel, 3,5 mm-es jack hangkimenettel. Saját operációs rendszer, saját menü,
 RPi Imagerből telepíthető. ChairPlay sehol: a CarPlay a DiPlay protokollmagjára épül,
 az Android Auto az aasdk-ra.
 
-> A név (Pult) munkanév, bármikor cserélhető.
+> Név: Vetra OS (repo: mzzg-bazsi/vetra-os).
 
 ## 1. Rendszerkép (OS)
 
@@ -89,7 +89,7 @@ nem tudja, melyik telefon van mögötte.
 ## 5. Repó és kiadás
 
 ```
-pult-os/
+vetra-os/
   shell/            C++/Qt menü
   engines/carplay/  Kotlin CarPlay-motor (+ DiPlay almodul)
   engines/aa/       C++ Android Auto-motor (+ aasdk almodul)
@@ -100,7 +100,7 @@ pult-os/
 
 - A GitHub Actions natív arm64 gépen fordít, ingyenes nyilvános repóhoz
 - **Telepítés:** RPi Imager → App Options → Content Repository → Use custom URL →
-  `https://github.com/mzzg-bazsi/pult-os/releases/latest/download/os_list.json` → Pult OS →
+  `https://github.com/mzzg-bazsi/vetra-os/releases/latest/download/os_list.json` → Vetra OS →
   testreszabás (WiFi, felhasználó) → írás → MFi-fájlok a `boot/mfi/` mappába
 
 ## 6. Sorrend (mindegyik lépés végén működő, kipróbálható állapot)
@@ -127,7 +127,7 @@ is ki lehet menteni).
 - **Az Android Auto vezeték nélkül** az otthoni WiFi-n nem garantált. Az AP-mód a biztos tartalék.
 - **A 3,5 mm-es jacken nincs mikrofon**, így Siri, hívás és Google Asszisztens csak később,
   USB-mikrofonnal fog menni.
-- A DiPlay és az aasdk GPL-3.0, ezért a Pult OS is GPL-3.0 lesz.
+- A DiPlay és az aasdk GPL-3.0, ezért a Vetra OS is GPL-3.0 lesz.
 
 ## Forrásmegjelölés
 

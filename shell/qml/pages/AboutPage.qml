@@ -38,12 +38,16 @@ Column {
         model: [
             { name: "DiPlay", by: "shihabal3amri és közreműködők (az eredeti CarPlay-mag: NumberOneBot)", lic: "GPL-3.0", use: "CarPlay protokoll" },
             { name: "aasdk", by: "Michal Szwaj (f1xpl) és az OpenCarDev közösség", lic: "GPL-3.0", use: "Android Auto protokoll" },
+            { name: "openauto", by: "Michal Szwaj (f1xpl) és az OpenCarDev közösség", lic: "GPL-3.0", use: "Android Auto munkamenet (minta)" },
+            { name: "Concentus", by: "Logan Stromberg, Xiph.Org, CSIRO", lic: "BSD-3-Clause", use: "Opus hang" },
             { name: "Qt 6", by: "The Qt Company és a Qt Project", lic: "LGPL-3.0 / GPL-3.0", use: "felület" },
             { name: "GStreamer", by: "a GStreamer fejlesztői", lic: "LGPL-2.1", use: "kép és hang" },
             { name: "PipeWire, WirePlumber", by: "Wim Taymans, a PipeWire fejlesztői", lic: "MIT", use: "hangkezelés" },
             { name: "BlueZ", by: "a BlueZ projekt", lic: "GPL-2.0", use: "Bluetooth" },
             { name: "Raspberry Pi OS, pi-gen", by: "Raspberry Pi Ltd", lic: "BSD-3 / Debian-licencek", use: "rendszeralap" },
             { name: "Plymouth", by: "a freedesktop.org Plymouth fejlesztői", lic: "GPL-2.0", use: "bootkép" },
+            { name: "OpenJDK, Kotlin, Bouncy Castle", by: "az OpenJDK, a JetBrains és a Legion of the Bouncy Castle", lic: "GPL-2.0+CE / Apache-2.0 / MIT", use: "CarPlay-motor futtatása" },
+            { name: "Boost, Protobuf, OpenSSL, libusb", by: "a projektek fejlesztői", lic: "BSL-1.0 / BSD-3 / Apache-2.0 / LGPL-2.1", use: "Android Auto-motor" },
             { name: "Inter betűtípus", by: "Rasmus Andersson", lic: "SIL OFL 1.1", use: "betűtípus" }
         ]
         VRow {
