@@ -17,19 +17,32 @@ sourceSets {
             srcDir("src/main/kotlin")
             srcDir(diplay)
             // Protocol packages only. Everything Android-specific (UI, hotspots, USB, HUD, telephony) stays out.
-            include("hu/**", "android/**", "androidx/**")
+            include("hu/**", "android/**")
             include("com/shilapi/xcertplay/airplay/**")
             include("com/shilapi/xcertplay/iap2/**")
             include("com/shilapi/xcertplay/mfi/**")
             include("org/concentus/**")
+            val x = "com/shilapi/xcertplay"
+            include("$x/compat/Base64Compat.kt")
+            include("$x/media/TouchLatencyProbe.kt")
+            include("$x/network/AirPlayPortSelector.kt", "$x/**/Vetra*.kt")
+            include("$x/transport/BlockingDuplexByteStream.kt", "$x/transport/I2cTransport.kt",
+                    "$x/transport/Iap2CsmChannel.kt", "$x/transport/Iap2FileTransferReceiver.kt",
+                    "$x/transport/Iap2WirelessControlClient.kt", "$x/transport/Iap2IdentificationClient.kt",
+                    "$x/transport/Iap2ControlDeadline.kt", "$x/transport/Iap2LinkEngine.kt",
+                    "$x/transport/Iap2LinkChannel.kt", "$x/transport/Iap2RxLog.kt",
+                    "$x/transport/Iap2VehicleStatus.kt", "$x/transport/Iap2LocationClient.kt",
+                    "$x/transport/Iap2WiredControlClient.kt")
         }
     }
 }
 
 dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:1.79")
-    implementation("org.jmdns:jmdns:3.6.3")
+    testImplementation(kotlin("test"))
 }
+
+tasks.test { useJUnitPlatform() }
 
 kotlin { jvmToolchain(21) }
 

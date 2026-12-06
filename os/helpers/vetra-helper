@@ -1,0 +1,128 @@
+#!/bin/bash
+# vetra-helper: the only things the unprivileged shell/engines may do as root (via sudoers).
+# Every action takes a fixed argument list; nothing from the caller ends up in a path or command.
+set -euo pipefail
+umask 022
+
+STATE=/var/lib/vetra
+STAGING=/run/vetra/splash.png
+THEME=/usr/share/plymouth/themes/vetra
+USB=/run/vetra/usb
+HOTSPOT=vetra-hotspot
+IFACE=wlan0
+
+die() { echo "$*" >&2; echo "$*"; exit 1; }
+
+first_usb_partition() {
+    # First partition (or whole disk) of a USB block device that has a filesystem.
+    lsblk -nrpo NAME,TRAN,TYPE,FSTYPE | awk '
+        $3=="disk" { usb = ($2=="usb") ? $1 : "" }
+        usb != "" && $4 != "" && index($1, usb) == 1 { print $1; exit }'
+}
+
+case "${1:-}" in
+wifi-info)
+    # Active Wi-Fi (home network or our hotspot) incl. passphrase, for the CarPlay Wi-Fi handoff.
+    con=$(nmcli -g GENERAL.CONNECTION dev show "$IFACE" 2>/dev/null || true)
+    [ -n "$con" ] || die "no wifi connection"
+    ssid=$(nmcli -g 802-11-wireless.ssid con show "$con")
+    psk=$(nmcli -s -g 802-11-wireless-security.psk con show "$con" 2>/dev/null || true)
+    keymgmt=$(nmcli -g 802-11-wireless-security.key-mgmt con show "$con" 2>/dev/null || true)
+    case "$keymgmt" in
+        sae) security=sae ;;
+        wpa-psk) security=wpa-psk ;;
+        none) security=wep ;;
+        "") security=none ;;
+        *) security=wpa-psk ;;
+    esac
+    # ACTIVE:CHAN:BSSID with escaping off, so the BSSID keeps its colons.
+    read -r chan bssid < <(nmcli -e no -t -f ACTIVE,CHAN,BSSID dev wifi list ifname "$IFACE" --rescan no \
+        | awk -F: '$1=="yes" { print $2, substr($0, length($1)+length($2)+3); exit }') || true
+    jq -cn --arg iface "$IFACE" --arg ssid "$ssid" --arg psk "$psk" --arg security "$security" \
+        --argjson channel "${chan:-0}" --arg bssid "${bssid:-}" \
+        '{iface:$iface, ssid:$ssid, psk:$psk, security:$security, channel:$channel, bssid:$bssid}'
+    ;;
+
+mount-usb)
+    mkdir -p "$USB"
+    mountpoint -q "$USB" && umount "$USB" 2>/dev/null || true
+    dev=$(first_usb_partition)
+    [ -n "$dev" ] || { echo "no usb"; exit 0; }
+    mount -o ro,nosuid,nodev,noexec "$dev" "$USB"
+    echo "mounted"
+    ;;
+
+splash-apply)
+    # The shell already decoded and scaled the image to $STAGING; accept only a real PNG file.
+    [ -f "$STAGING" ] && [ ! -L "$STAGING" ] || die "no staged image"
+    [ "$(head -c 8 "$STAGING" | od -An -tx1 | tr -d ' \n')" = "89504e470d0a1a0a" ] || die "not a png"
+    [ "$(stat -c %s "$STAGING")" -lt 33554432 ] || die "too large"
+    install -m 644 "$STAGING" "$STATE/splash-custom.png"
+    install -m 644 "$STAGING" "$THEME/splash.png"
+    rm -f "$STAGING"
+    update-initramfs -u >/dev/null 2>&1 || die "initramfs failed"
+    echo "ok"
+    ;;
+
+splash-reset)
+    rm -f "$STATE/splash-custom.png"
+    install -m 644 "$THEME/splash-default.png" "$THEME/splash.png"
+    update-initramfs -u >/dev/null 2>&1 || die "initramfs failed"
+    echo "ok"
+    ;;
+
+export-logs)
+    # To the USB stick if there is one, else to the boot partition (readable from any computer).
+    name="vetra-logs-$(date +%Y%m%d-%H%M%S).txt"
+    dev=$(first_usb_partition)
+    if [ -n "$dev" ]; then
+        mkdir -p "$USB"
+        mountpoint -q "$USB" && umount "$USB"
+        mount -o rw,nosuid,nodev,noexec "$dev" "$USB"
+        target="$USB/$name"
+    else
+        target="/boot/firmware/$name"
+    fi
+    {
+        echo "== Vetra $(cat /etc/vetra-version 2>/dev/null || echo dev) / $(uname -a)"
+        journalctl -b --no-pager -u vetra-shell -u vetra-carplay -u vetra-aa -u bluetooth \
+            -u NetworkManager -u vetra-firstboot
+        echo "== dmesg"
+        dmesg | tail -n 300
+    } | sed -E 's/(psk|password|passphrase)[^ ]*/\1=<removed>/Ig' > "$target"
+    sync
+    if [ -n "$dev" ]; then umount "$USB"; fi
+    echo "$name"
+    ;;
+
+hotspot)
+    case "${2:-}" in
+    on)
+        if ! nmcli -g NAME con show | grep -qx "$HOTSPOT"; then
+            pskfile="$STATE/hotspot-psk"
+            [ -s "$pskfile" ] || (umask 077; tr -dc 'a-km-np-zA-HJ-NP-Z2-9' </dev/urandom | head -c 12 >"$pskfile")
+            nmcli con add type wifi ifname "$IFACE" con-name "$HOTSPOT" autoconnect no ssid "Vetra" \
+                802-11-wireless.mode ap 802-11-wireless.band bg ipv4.method shared ipv6.method disabled \
+                wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$(cat "$pskfile")" >/dev/null
+        fi
+        nmcli con up "$HOTSPOT" >/dev/null
+        echo "on"
+        ;;
+    off)
+        nmcli con down "$HOTSPOT" >/dev/null 2>&1 || true
+        nmcli dev connect "$IFACE" >/dev/null 2>&1 || true   # back to the home network
+        echo "off"
+        ;;
+    *) die "usage: hotspot on|off" ;;
+    esac
+    ;;
+
+restart-engines)
+    systemctl restart vetra-carplay.service vetra-aa.service
+    echo "ok"
+    ;;
+
+*)
+    die "unknown action"
+    ;;
+esac

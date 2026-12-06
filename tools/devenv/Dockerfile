@@ -12,6 +12,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav gstreamer1.0-gl gstreamer1.0-pipewire \
       fonts-inter libgl1-mesa-dri libegl-mesa0 xvfb xauth qt6-qpa-plugins \
       libboost-all-dev libusb-1.0-0-dev libssl-dev libprotobuf-dev protobuf-compiler \
-      libbluetooth-dev libdbus-1-dev \
-      openjdk-21-jdk-headless \
+      libbluetooth-dev libdbus-1-dev libsystemd-dev \
+      openjdk-21-jdk-headless librsvg2-bin imagemagick file \
     && rm -rf /var/lib/apt/lists/*
