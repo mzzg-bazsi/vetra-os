@@ -121,11 +121,13 @@ void Engine::handleFrame(quint8 type, const QByteArray &payload) {
     case proto::VideoConfig: {
         const QVariantMap m = parseJson(payload);
         const QSize size(m.value("width").toInt(), m.value("height").toInt());
-        if (size != m_videoSize) {
+        // Only (re)build on a new size: the phone repeats its config with every keyframe, and a
+        // rebuild asks for a keyframe, so rebuilding each time is an endless loop.
+        if (size != m_videoSize || !m_video.running()) {
             m_videoSize = size;
             emit videoSizeChanged();
+            m_video.start();
         }
-        m_video.start();
         setHasVideo(m_video.running());
         break;
     }

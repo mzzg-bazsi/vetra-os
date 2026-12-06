@@ -4,6 +4,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QRunnable>
+#include <QTimer>
 
 #include <gst/app/gstappsrc.h>
 #include <gst/gst.h>
@@ -110,14 +111,11 @@ void VideoPipeline::start() {
         qCWarning(lcMedia) << "video item not ready; pipeline not started";
         return;
     }
-    // Pi 4: stateful V4L2 decoder (bcm2835-codec), copied out of the driver (mmap) and converted
-    // to a plain format, because GL importing its dma-bufs ignores the crop/stride (green, zoomed
-    // picture). Software fallback keeps dev machines working. Both parts can be overridden from the
-    // unit's environment for debugging on a device without a rebuild.
+    // Software decoding: 800x480 H.264 is light for the Pi 4's CPU, and the Pi 4's hardware decoder
+    // (bcm2835-codec) wedges on current kernels when it is restarted (green picture, then a process
+    // the kernel cannot kill). Overridable from the unit's environment for testing on a device.
     QByteArray decoder = qgetenv("VETRA_VIDEO_DECODER");
-    if (decoder.isEmpty())
-        decoder = hasElement("v4l2h264dec") ? "v4l2h264dec capture-io-mode=mmap ! videoconvert ! video/x-raw,format=RGBA"
-                                            : "avdec_h264 max-threads=4";
+    if (decoder.isEmpty()) decoder = "avdec_h264 max-threads=3";
     QByteArray upload = qgetenv("VETRA_VIDEO_UPLOAD");
     if (upload.isEmpty()) upload = "glupload ! glcolorconvert";
     const QByteArray desc =
@@ -155,8 +153,13 @@ void VideoPipeline::push(const QByteArray &annexB, quint64 ptsUs) {
 }
 
 void VideoPipeline::onBusError(const QString &) {
-    // Rebuild on the next event-loop turn (not inside the bus callback) and ask for a key frame.
-    QMetaObject::invokeMethod(this, [this] { if (m_item) start(); }, Qt::QueuedConnection);
+    // Rebuild outside the bus callback, at most once a second so a failing decoder cannot spin.
+    if (m_rebuildPending) return;
+    m_rebuildPending = true;
+    QTimer::singleShot(1000, this, [this] {
+        m_rebuildPending = false;
+        if (m_item) start();
+    });
 }
 
 // ------------------------------------------------------------------ audio

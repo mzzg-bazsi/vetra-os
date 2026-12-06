@@ -35,6 +35,7 @@ private:
     GstElement *m_pipeline = nullptr;
     GstElement *m_src = nullptr;
     bool m_waitIdr = true;
+    bool m_rebuildPending = false;
 };
 
 class AudioPipeline : public QObject {

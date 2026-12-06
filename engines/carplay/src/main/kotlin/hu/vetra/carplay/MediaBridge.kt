@@ -37,8 +37,14 @@ class MediaBridge(private val shell: ShellLink, private val sizeProvider: () -> 
     }
 
     /** The shell's decoder restarted: replay SPS/PPS and ask the iPhone for an IDR frame. */
+    @Volatile private var lastKeyframeRequest = 0L
+
     fun requestKeyframe() {
         parameterSets?.let { shell.video(it, 0) }
+        // The iPhone answers each request with a new IDR + config; never ask more than twice a second.
+        val now = System.nanoTime()
+        if (now - lastKeyframeRequest < 500_000_000L) return
+        lastKeyframeRequest = now
         recovery?.invoke()
     }
 

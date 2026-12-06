@@ -26,6 +26,7 @@ Environment=QT_QUICK_CONTROLS_STYLE=Basic
 ExecStart=/usr/bin/vetra-shell
 Restart=always
 RestartSec=1
+TimeoutStopSec=5
 
 [Install]
 WantedBy=multi-user.target
