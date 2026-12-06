@@ -31,6 +31,10 @@ jobs:
       - name: Build menu, engines and helpers
         run: docker run --rm -v "$PWD:/src" -w /src -e VETRA_VERSION vetra-dev tools/build-dist.sh
 
+      - name: Hand build/ back to the runner user
+        # The container ran as root, so build/ is root-owned; pi-gen is cloned into it next.
+        run: sudo chown -R "$(id -u):$(id -g)" build
+
       - name: Build image (pi-gen)
         run: |
           echo "IMG_FILENAME=vetra-os-$VETRA_VERSION" >> os/pi-gen/config
