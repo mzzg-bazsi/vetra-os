@@ -1,0 +1,8 @@
+[Unit]
+Description=Vetra: boot log 90 s after start-up
+
+[Timer]
+OnBootSec=90s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,28 @@
+#!/bin/sh
+# Tells Qt (eglfs_kms) which DRM device drives the screen. On a Pi 4 there are two: the v3d
+# render-only GPU and vc4, the display controller; which one is card0 changes between kernels,
+# and Qt picks card0 by default (black screen when that is v3d).
+# Usage: vetra-kms-config <output.json>   (prints the chosen device)
+set -eu
+out="$1"
+pick=""
+for conn in /sys/class/drm/card*-*; do
+    [ -f "$conn/status" ] || continue
+    name=$(basename "$conn")
+    card=${name%%-*}
+    status=$(cat "$conn/status")
+    case "$name" in
+        *-DSI-*) [ "$status" = connected ] && { pick=$card; break; } ;;
+    esac
+    [ -z "$pick" ] && [ "$status" = connected ] && pick=$card
+done
+if [ -z "$pick" ]; then
+    # Nothing reports "connected" (some DSI panels): any card that has connectors at all.
+    for conn in /sys/class/drm/card*-*; do
+        [ -f "$conn/status" ] || continue
+        name=$(basename "$conn"); pick=${name%%-*}; break
+    done
+fi
+[ -n "$pick" ] || pick=card0
+printf '{ "device": "/dev/dri/%s", "hwcursor": false }\n' "$pick" > "$out"
+echo "display device: /dev/dri/$pick"

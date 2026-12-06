@@ -26,7 +26,7 @@ rm -f "$DIST/usr/lib/vetra/carplay/bin/"*.bat
 
 # helpers
 cc -O2 -Wall -o "$DIST/usr/lib/vetra/vetra-bt-iap2" os/helpers/vetra-bt-iap2.c $(pkg-config --cflags --libs libsystemd)
-install -m 755 os/helpers/vetra-helper os/helpers/vetra-firstboot "$DIST/usr/lib/vetra/"
+install -m 755 os/helpers/vetra-helper os/helpers/vetra-firstboot os/helpers/vetra-kms-config "$DIST/usr/lib/vetra/"
 
 # boot splash: background + logo at 28 % of the screen height, exactly like the shell's BootCover
 THEME="$DIST/usr/share/plymouth/themes/vetra"

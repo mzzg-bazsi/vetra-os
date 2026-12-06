@@ -20,7 +20,7 @@ usermod -aG video,render,input,audio,bluetooth,plugdev,netdev vetra
 # The menu replaces the text console: no login prompt on tty1, nothing printed on screen.
 systemctl disable getty@tty1.service
 systemctl mask getty@tty1.service
-systemctl enable vetra-firstboot.service vetra-shell.service vetra-carplay.service vetra-aa.service
+systemctl enable vetra-bootlog.timer vetra-firstboot.service vetra-shell.service vetra-carplay.service vetra-aa.service
 systemctl enable bluetooth.service avahi-daemon.service NetworkManager.service
 plymouth-set-default-theme vetra
 update-initramfs -u

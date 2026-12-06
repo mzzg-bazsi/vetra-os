@@ -1,0 +1,6 @@
+[Unit]
+Description=Vetra: write this boot's log to the boot partition (vetra-boot.log)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/vetra/vetra-helper boot-log

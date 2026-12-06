@@ -95,6 +95,25 @@ export-logs)
     echo "$name"
     ;;
 
+boot-log)
+    # Written ~90 s after every boot (vetra-bootlog.timer), so a black screen can be diagnosed
+    # by reading the boot partition on any computer. Overwritten each boot; secrets removed.
+    {
+        echo "== Vetra $(cat /etc/vetra-version 2>/dev/null || echo dev), boot $(date -Is)"
+        echo "== display"
+        for c in /sys/class/drm/card*-*; do [ -f "$c/status" ] && echo "$(basename "$c"): $(cat "$c/status")"; done
+        cat /run/vetra/kms.json 2>/dev/null || true
+        echo "== failed units"
+        systemctl --failed --no-pager --no-legend || true
+        echo "== vetra"
+        journalctl -b --no-pager -o short-monotonic -u vetra-shell -u vetra-carplay -u vetra-aa -u vetra-firstboot | tail -n 400
+        echo "== errors"
+        journalctl -b --no-pager -o short-monotonic -p err | tail -n 150
+    } | sed -E 's/(psk|password|passphrase)[^ ]*/\1=<removed>/Ig' > /boot/firmware/vetra-boot.log
+    sync
+    echo "ok"
+    ;;
+
 hotspot)
     case "${2:-}" in
     on)
