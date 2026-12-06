@@ -10,14 +10,23 @@ class Settings;
 
 class AudioControl : public QObject {
     Q_OBJECT
+    // [{name, label, active}]: PipeWire output devices (the EQ filter excluded).
+    Q_PROPERTY(QVariantList outputs READ outputs NOTIFY outputsChanged)
 public:
     AudioControl(Settings *settings, QObject *parent = nullptr);
-    Q_INVOKABLE void applyAll();     // volume, mute and EQ from Settings
+    QVariantList outputs() const { return m_outputs; }
+    Q_INVOKABLE void applyAll();     // output, volume, mute and EQ from Settings
+    Q_INVOKABLE void refreshOutputs();
+    Q_INVOKABLE void setOutput(const QString &nodeName);
+signals:
+    void outputsChanged();
 private:
     void applyVolume();
     void applyEq();
+    void applyOutput();
     Settings *m_settings;
     QTimer m_eqDebounce;
+    QVariantList m_outputs;
 };
 
 class DisplayControl : public QObject {

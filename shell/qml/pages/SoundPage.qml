@@ -6,6 +6,29 @@ Column {
     width: parent ? parent.width : 0
     spacing: Theme.dp(10)
 
+    Component.onCompleted: Audio.refreshOutputs()
+
+    VSection { text: "Kimenet" }
+    Repeater {
+        model: Audio.outputs
+        VRow {
+            required property var modelData
+            label: modelData.label
+            clickable: true
+            onClicked: Audio.setOutput(modelData.name)
+            Icon { name: "check"; size: Theme.dp(20); visible: modelData.active }
+        }
+    }
+    Text {
+        width: parent.width
+        visible: Audio.outputs.length === 0
+        leftPadding: Theme.dp(4)
+        text: "Nem található hangkimenet."
+        color: Theme.textSecondary
+        font.family: Theme.font
+        font.pixelSize: Theme.dp(14)
+    }
+
     VSection { text: "Hangerő" }
     VSlider {
         width: parent.width

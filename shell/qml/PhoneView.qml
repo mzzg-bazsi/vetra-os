@@ -24,7 +24,10 @@ Item {
     scale: active ? 1 : 1.04
     Behavior on opacity { OpacityAnimator { duration: Theme.normal; easing.type: Easing.OutCubic } }
     Behavior on scale { ScaleAnimator { duration: Theme.normal; easing.type: Easing.OutCubic } }
-    onActiveChanged: engine.setVisible(active)
+    onActiveChanged: {
+        engine.setVisible(active)
+        if (!active) control.open = false
+    }
 
     Rectangle { anchors.fill: parent; color: "black"; visible: root.engine.hasVideo }
 
@@ -62,7 +65,7 @@ Item {
         onCanceled: (points) => root.engine.touch(3, root.toVideo(points))
     }
 
-    // Pull down from the top edge to go back to the menu (the phone UI keeps the rest of the screen).
+    // Pull down from the top edge to open the control center (the phone UI keeps the rest of the screen).
     Item {
         id: pull
         anchors.left: parent.left
@@ -88,11 +91,19 @@ Item {
             onPressed: (m) => startY = m.y
             onPositionChanged: (m) => pull.drag = Math.max(0, m.y - startY)
             onReleased: {
-                if (pull.drag > Theme.dp(40)) root.home()
+                if (pull.drag > Theme.dp(30)) control.open = true
                 pull.drag = 0
             }
             onCanceled: pull.drag = 0
         }
+    }
+
+    // Pull-down control center (brightness, volume, output, back to the menu).
+    ControlCenter {
+        id: control
+        z: 3
+        engine: root.engine
+        onHome: root.home()
     }
 
     readonly property bool hasPairedPhone: {

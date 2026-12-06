@@ -84,8 +84,91 @@ AudioControl::AudioControl(Settings *settings, QObject *parent) : QObject(parent
 }
 
 void AudioControl::applyAll() {
-    applyVolume();
+    applyOutput();
     applyEq();
+}
+
+namespace {
+QString outputLabel(const QString &name, const QString &description) {
+    const QString n = name.toLower();
+    if (n.contains("hdmi")) return QStringLiteral("HDMI");
+    if (n.contains("headphones") || n.contains("analog") || n.contains("bcm2835"))
+        return QStringLiteral("3,5 mm jack");
+    if (n.startsWith("bluez")) return QStringLiteral("Bluetooth: ") + description;
+    return description.isEmpty() ? name : description;
+}
+
+// pw-dump stores metadata values either as a JSON object or as a JSON string.
+QString metadataName(const QJsonValue &v) {
+    if (v.isObject()) return v.toObject().value("name").toString();
+    return QJsonDocument::fromJson(v.toString().toUtf8()).object().value("name").toString();
+}
+} // namespace
+
+void AudioControl::refreshOutputs() {
+    run("pw-dump", {}, [this](bool ok, const QString &out) {
+        if (!ok) return;
+        QString current;
+        QList<QPair<QString, QString>> sinks;   // node.name, label
+        for (const QJsonValue &v : QJsonDocument::fromJson(out.toUtf8()).array()) {
+            const QJsonObject o = v.toObject();
+            const QString type = o.value("type").toString();
+            if (type == "PipeWire:Interface:Node") {
+                const QJsonObject props = o["info"].toObject()["props"].toObject();
+                const QString name = props["node.name"].toString();
+                if (props["media.class"].toString() == "Audio/Sink" && name != kEqSink)
+                    sinks.append({name, outputLabel(name, props["node.description"].toString())});
+            } else if (type == "PipeWire:Interface:Metadata") {
+                for (const QJsonValue &m : o["metadata"].toArray()) {
+                    const QJsonObject e = m.toObject();
+                    if (e["key"].toString() == "default.audio.sink") current = metadataName(e["value"]);
+                }
+            }
+        }
+        QVariantList list;
+        for (const auto &[name, label] : sinks)
+            list.append(QVariantMap{{"name", name}, {"label", label}, {"active", name == current}});
+        if (list != m_outputs) {
+            m_outputs = list;
+            emit outputsChanged();
+        }
+    }, this);
+}
+
+void AudioControl::setOutput(const QString &nodeName) {
+    m_settings->set("audioOutput", nodeName);
+    applyOutput();
+}
+
+void AudioControl::applyOutput() {
+    const QString wanted = m_settings->value("audioOutput").toString();
+    if (wanted.isEmpty()) {   // automatic: whatever WirePlumber picked
+        applyVolume();
+        refreshOutputs();
+        return;
+    }
+    // wpctl set-default wants the node id, which changes when PipeWire restarts.
+    run("pw-dump", {}, [this, wanted](bool ok, const QString &out) {
+        int id = -1;
+        if (ok) {
+            for (const QJsonValue &v : QJsonDocument::fromJson(out.toUtf8()).array()) {
+                const QJsonObject o = v.toObject();
+                if (o.value("type").toString() == "PipeWire:Interface:Node" &&
+                    o["info"].toObject()["props"].toObject()["node.name"].toString() == wanted)
+                    id = o.value("id").toInt();
+            }
+        }
+        if (id < 0) {
+            qCWarning(lcSys) << "audio output" << wanted << "not present";
+            applyVolume();
+            refreshOutputs();
+            return;
+        }
+        run("wpctl", {"set-default", QString::number(id)}, [this](bool, const QString &) {
+            applyVolume();   // the volume belongs to the sink, so set it on the new one
+            refreshOutputs();
+        }, this);
+    }, this);
 }
 
 void AudioControl::applyVolume() {

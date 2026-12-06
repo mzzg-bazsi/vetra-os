@@ -67,6 +67,7 @@ int main(int argc, char *argv[]) {
     qmlRegisterSingletonInstance("Vetra.System", 1, 0, "Settings", settings);
     qmlRegisterSingletonInstance("Vetra.System", 1, 0, "Engines", server);
     qmlRegisterSingletonInstance("Vetra.System", 1, 0, "Display", display);
+    qmlRegisterSingletonInstance("Vetra.System", 1, 0, "Audio", audio);
     qmlRegisterSingletonInstance("Vetra.System", 1, 0, "Wifi", wifi);
     qmlRegisterSingletonInstance("Vetra.System", 1, 0, "SystemInfo", system);
     qmlRegisterSingletonInstance("Vetra.System", 1, 0, "Bluetooth", bluetooth);

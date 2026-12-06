@@ -7,6 +7,7 @@ namespace {
 const QList<QPair<QString, QVariant>> kDefaults = {
     {"audioVolume", 60},
     {"audioMuted", false},
+    {"audioOutput", QString()},      // PipeWire node.name; empty = automatic
     {"eqLow", 0},
     {"eqMid", 0},
     {"eqHigh", 0},

@@ -249,7 +249,10 @@ class CarPlayHost(
             btMac = btMac,
             sourceVersion = SOURCE_VERSION,
             main = AirPlayDisplayConfig(widthPixels = d.width and 1.inv(), heightPixels = d.height and 1.inv(),
-                widthPhysicalMm = mmW, heightPhysicalMm = mmH, fps = 60),
+                widthPhysicalMm = mmW, heightPhysicalMm = mmH, fps = 60,
+                // Square corners: the picture fills the rectangular panel instead of CarPlay's
+                // rounded mask (DiPlay's option; ChairPlay uses it the same way).
+                mainDisplayCornerMasks = true),
             rightHandDrive = rightHand,
             // Offer a (Opus) microphone even though the Pi has none: without an input format the
             // wireless iPhone opens no audio stream and plays on its own speaker. Finding from

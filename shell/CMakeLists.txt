@@ -41,6 +41,7 @@ qt_add_qml_module(vetra-shell
         qml/Glass.qml
         qml/Icon.qml
         qml/PhoneView.qml
+        qml/ControlCenter.qml
         qml/SettingsScreen.qml
         qml/PairingDialog.qml
         qml/controls/VSlider.qml

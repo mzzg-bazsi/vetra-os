@@ -115,7 +115,9 @@ void VideoPipeline::start() {
     // (bcm2835-codec) wedges on current kernels when it is restarted (green picture, then a process
     // the kernel cannot kill). Overridable from the unit's environment for testing on a device.
     QByteArray decoder = qgetenv("VETRA_VIDEO_DECODER");
-    if (decoder.isEmpty()) decoder = "avdec_h264 max-threads=3";
+    // Colour conversion on the CPU: videoconvert honours the stream's range/matrix, the GL
+    // converter showed the phone's limited-range video washed out (grey blacks, pale colours).
+    if (decoder.isEmpty()) decoder = "avdec_h264 max-threads=3 ! videoconvert ! video/x-raw,format=RGBA";
     QByteArray upload = qgetenv("VETRA_VIDEO_UPLOAD");
     if (upload.isEmpty()) upload = "glupload ! glcolorconvert";
     const QByteArray desc =
