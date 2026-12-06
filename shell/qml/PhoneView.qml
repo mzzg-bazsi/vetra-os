@@ -12,6 +12,10 @@ Item {
     property string icon
     property var hue
     property string hint
+    // Shown instead of the hint while no phone is paired yet: step-by-step pairing guide.
+    property var pairingSteps: []
+    property string pairingNote
+    property bool pairingBlocked: false   // e.g. CarPlay without MFi files: the hint matters more
     property bool active: false
     signal home()
 
@@ -91,6 +95,33 @@ Item {
         }
     }
 
+    readonly property bool hasPairedPhone: {
+        const list = Bluetooth.devices
+        for (let i = 0; i < list.length; ++i) if (list[i].paired) return true
+        return false
+    }
+    readonly property bool showPairing: active && !engine.hasVideo && !hasPairedPhone && !pairingBlocked
+                                        && pairingSteps.length > 0 && engine.state !== "connecting"
+    readonly property string btName: Bluetooth.alias || "Vetra"
+
+    // While the guide is on screen the phone must be able to find us: keep Bluetooth on and
+    // discoverable (the adapter's own 3-minute window is renewed), and close it when leaving.
+    onShowPairingChanged: {
+        if (showPairing) {
+            if (!Bluetooth.powered) Bluetooth.powered = true
+            // Later, so switching straight from the other phone screen (which turns it off) ends "on".
+            Qt.callLater(() => { if (root.showPairing) Bluetooth.discoverable = true })
+        } else if (Bluetooth.discoverable) {
+            Bluetooth.discoverable = false
+        }
+    }
+    Timer {
+        interval: 120000
+        repeat: true
+        running: root.showPairing
+        onTriggered: Bluetooth.discoverable = true
+    }
+
     // No video yet: explain what to do, with a way back.
     Item {
         anchors.fill: parent
@@ -110,6 +141,7 @@ Item {
 
                 Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
+                    visible: !root.showPairing
                     width: Theme.dp(72)
                     height: width
                     radius: Theme.dp(22)
@@ -142,7 +174,8 @@ Item {
                 Text {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
-                    text: !root.engine.online ? root.title + " nem fut"
+                    text: root.showPairing ? "Párosítsd a telefonod"
+                          : !root.engine.online ? root.title + " nem fut"
                           : root.engine.state === "connecting" ? "Kapcsolódás…"
                           : root.engine.state === "error" ? root.engine.message || "Hiba"
                           : "Várakozás telefonra"
@@ -154,6 +187,7 @@ Item {
                 }
                 Text {
                     width: parent.width
+                    visible: !root.showPairing
                     horizontalAlignment: Text.AlignHCenter
                     text: root.hint
                     color: Theme.textSecondary
@@ -161,6 +195,60 @@ Item {
                     font.pixelSize: Theme.dp(14)
                     lineHeight: 1.25
                     wrapMode: Text.Wrap
+                }
+
+                // Pairing guide: numbered steps, our Bluetooth name in bold.
+                Column {
+                    width: parent.width
+                    spacing: Theme.dp(10)
+                    visible: root.showPairing
+
+                    Repeater {
+                        model: root.pairingSteps
+                        Row {
+                            required property string modelData
+                            required property int index
+                            width: parent.width
+                            spacing: Theme.dp(12)
+                            Rectangle {
+                                width: Theme.dp(26)
+                                height: width
+                                radius: width / 2
+                                color: root.hue[0]
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: index + 1
+                                    color: "white"
+                                    font.family: Theme.font
+                                    font.pixelSize: Theme.dp(14)
+                                    font.weight: Font.DemiBold
+                                }
+                            }
+                            Text {
+                                width: parent.width - Theme.dp(38)
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: modelData.replace("%NAME%", "<b>" + root.btName + "</b>")
+                                textFormat: Text.StyledText
+                                color: Theme.text
+                                font.family: Theme.font
+                                font.pixelSize: Theme.dp(15)
+                                lineHeight: 1.15
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                    }
+
+                    Text {
+                        width: parent.width
+                        visible: root.pairingNote.length > 0
+                        topPadding: Theme.dp(4)
+                        text: root.pairingNote
+                        color: Theme.textSecondary
+                        font.family: Theme.font
+                        font.pixelSize: Theme.dp(13)
+                        lineHeight: 1.2
+                        wrapMode: Text.Wrap
+                    }
                 }
             }
         }

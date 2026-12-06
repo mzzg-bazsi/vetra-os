@@ -102,6 +102,15 @@ Window {
         hint: SystemInfo.mfiInstalled
               ? "Az iPhone-on: Beállítások → Általános → CarPlay. Ha még nincs párosítva, nyisd meg a Beállítások → Telefonok oldalt."
               : "Hiányoznak az MFi-fájlok. Másold az identity.pk8 és certificate.p7b fájlt az SD-kártya boot partíciójának mfi mappájába, majd indítsd újra."
+        pairingBlocked: !SystemInfo.mfiInstalled
+        pairingSteps: [
+            "Az iPhone-on nyisd meg: <b>Beállítások → Bluetooth</b>.",
+            "Az <i>Egyéb eszközök</i> listában koppints erre: %NAME%.",
+            "Ellenőrizd, hogy a két kód egyezik, és fogadd el itt és az iPhone-on is.",
+            "Az iPhone megkérdezi, használja-e a CarPlay-t: koppints a <b>CarPlay használata</b> gombra.",
+            "Az iPhone legyen ugyanazon a Wi-Fi-hálózaton, mint ez a készülék."
+        ]
+        pairingNote: "Párosítás után a CarPlay magától elindul, amikor az iPhone a közelben van."
     }
 
     PhoneView {
@@ -113,6 +122,13 @@ Window {
         active: win.screen === "androidauto"
         onHome: win.show("home")
         hint: "Csatlakoztasd a telefont USB-kábellel, vagy párosítsd Bluetooth-on a vezeték nélküli kapcsolathoz (Beállítások → Telefonok)."
+        pairingSteps: [
+            "A telefonon nyisd meg: <b>Beállítások → Bluetooth → Új eszköz párosítása</b>.",
+            "Válaszd ki ezt: %NAME%.",
+            "Ellenőrizd, hogy a két kód egyezik, és fogadd el itt és a telefonon is.",
+            "Az Android Auto beállításaiban kapcsold be a <b>vezeték nélküli Android Auto</b> lehetőséget."
+        ]
+        pairingNote: "Kábellel egyszerűbb: dugd be a telefont USB-n, ehhez nem kell párosítás. Vezeték nélkül a telefon magától a Vetra Wi-Fi-hálózatára csatlakozik."
     }
 
     PairingDialog { anchors.fill: parent }
