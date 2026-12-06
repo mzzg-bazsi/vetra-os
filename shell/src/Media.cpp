@@ -110,13 +110,21 @@ void VideoPipeline::start() {
         qCWarning(lcMedia) << "video item not ready; pipeline not started";
         return;
     }
-    // Pi 4: stateful V4L2 decoder (bcm2835-codec). Software fallback keeps dev machines working.
-    const QByteArray decoder = hasElement("v4l2h264dec") ? "v4l2h264dec" : "avdec_h264 max-threads=4";
+    // Pi 4: stateful V4L2 decoder (bcm2835-codec), copied out of the driver (mmap) and converted
+    // to a plain format, because GL importing its dma-bufs ignores the crop/stride (green, zoomed
+    // picture). Software fallback keeps dev machines working. Both parts can be overridden from the
+    // unit's environment for debugging on a device without a rebuild.
+    QByteArray decoder = qgetenv("VETRA_VIDEO_DECODER");
+    if (decoder.isEmpty())
+        decoder = hasElement("v4l2h264dec") ? "v4l2h264dec capture-io-mode=mmap ! videoconvert ! video/x-raw,format=RGBA"
+                                            : "avdec_h264 max-threads=4";
+    QByteArray upload = qgetenv("VETRA_VIDEO_UPLOAD");
+    if (upload.isEmpty()) upload = "glupload ! glcolorconvert";
     const QByteArray desc =
         "appsrc name=src is-live=true format=time do-timestamp=true max-bytes=8388608 "
         "caps=video/x-h264,stream-format=byte-stream,alignment=au "
-        "! h264parse ! " + decoder + " ! glupload ! glcolorconvert "
-        "! qml6glsink name=sink sync=false";
+        "! h264parse ! " + decoder + " ! " + upload + " ! qml6glsink name=sink sync=false";
+    qCInfo(lcMedia) << "video pipeline:" << desc;
     GError *err = nullptr;
     m_pipeline = gst_parse_launch(desc.constData(), &err);
     if (!m_pipeline) {

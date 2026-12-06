@@ -67,7 +67,7 @@ Item {
         id: pull
         anchors.left: parent.left
         anchors.right: parent.right
-        height: Theme.dp(14)
+        height: Theme.dp(24)
         visible: root.engine.hasVideo
         z: 2
         property real drag: 0
@@ -79,7 +79,7 @@ Item {
             height: Theme.dp(5)
             radius: height / 2
             color: "white"
-            opacity: 0.18 + Math.min(0.6, pull.drag / Theme.dp(120))
+            opacity: 0.4 + Math.min(0.5, pull.drag / Theme.dp(80))
         }
         MouseArea {
             anchors.fill: parent
@@ -88,7 +88,7 @@ Item {
             onPressed: (m) => startY = m.y
             onPositionChanged: (m) => pull.drag = Math.max(0, m.y - startY)
             onReleased: {
-                if (pull.drag > Theme.dp(60)) root.home()
+                if (pull.drag > Theme.dp(40)) root.home()
                 pull.drag = 0
             }
             onCanceled: pull.drag = 0
