@@ -1,0 +1,177 @@
+import QtQuick
+import org.freedesktop.gstreamer.Qt6GLVideoItem
+import Vetra
+import Vetra.System
+
+// Full-screen phone projection. The video item always exists (GStreamer renders into it);
+// the view only fades in and out. Touches are mapped into the phone's video pixels.
+Item {
+    id: root
+    property Engine engine
+    property string title
+    property string icon
+    property var hue
+    property string hint
+    property bool active: false
+    signal home()
+
+    visible: opacity > 0
+    opacity: active ? 1 : 0
+    scale: active ? 1 : 1.04
+    Behavior on opacity { OpacityAnimator { duration: Theme.normal; easing.type: Easing.OutCubic } }
+    Behavior on scale { ScaleAnimator { duration: Theme.normal; easing.type: Easing.OutCubic } }
+    onActiveChanged: engine.setVisible(active)
+
+    Rectangle { anchors.fill: parent; color: "black"; visible: root.engine.hasVideo }
+
+    GstGLQt6VideoItem {
+        id: video
+        anchors.fill: parent
+        visible: root.engine.hasVideo
+        Component.onCompleted: root.engine.attachVideo(video)
+    }
+
+    // Where the video actually is on screen (aspect-fit, centred).
+    readonly property size videoSize: engine.videoSize.width > 0 ? engine.videoSize : Qt.size(width, height)
+    readonly property real fit: Math.min(width / videoSize.width, height / videoSize.height)
+    readonly property real offX: (width - videoSize.width * fit) / 2
+    readonly property real offY: (height - videoSize.height * fit) / 2
+
+    function toVideo(points) {
+        const out = []
+        for (let i = 0; i < points.length; ++i) {
+            const p = points[i]
+            out.push({ id: p.pointId % 256,
+                       x: Math.round(Math.max(0, Math.min(videoSize.width - 1, (p.x - offX) / fit))),
+                       y: Math.round(Math.max(0, Math.min(videoSize.height - 1, (p.y - offY) / fit))) })
+        }
+        return out
+    }
+
+    MultiPointTouchArea {
+        anchors.fill: parent
+        enabled: root.active && root.engine.hasVideo
+        maximumTouchPoints: 5
+        onPressed: (points) => root.engine.touch(0, root.toVideo(points))
+        onUpdated: (points) => root.engine.touch(1, root.toVideo(points))
+        onReleased: (points) => root.engine.touch(2, root.toVideo(points))
+        onCanceled: (points) => root.engine.touch(3, root.toVideo(points))
+    }
+
+    // Pull down from the top edge to go back to the menu (the phone UI keeps the rest of the screen).
+    Item {
+        id: pull
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: Theme.dp(14)
+        visible: root.engine.hasVideo
+        z: 2
+        property real drag: 0
+
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: Theme.dp(4) + pull.drag * 0.5
+            width: Theme.dp(64)
+            height: Theme.dp(5)
+            radius: height / 2
+            color: "white"
+            opacity: 0.18 + Math.min(0.6, pull.drag / Theme.dp(120))
+        }
+        MouseArea {
+            anchors.fill: parent
+            anchors.bottomMargin: -Theme.dp(6)
+            property real startY: 0
+            onPressed: (m) => startY = m.y
+            onPositionChanged: (m) => pull.drag = Math.max(0, m.y - startY)
+            onReleased: {
+                if (pull.drag > Theme.dp(60)) root.home()
+                pull.drag = 0
+            }
+            onCanceled: pull.drag = 0
+        }
+    }
+
+    // No video yet: explain what to do, with a way back.
+    Item {
+        anchors.fill: parent
+        visible: !root.engine.hasVideo
+
+        Glass {
+            anchors.centerIn: parent
+            width: Math.min(parent.width - Theme.dp(80), Theme.dp(560))
+            height: waitColumn.height + Theme.dp(56)
+            radius: Theme.radiusLarge
+
+            Column {
+                id: waitColumn
+                anchors.centerIn: parent
+                width: parent.width - Theme.dp(56)
+                spacing: Theme.dp(14)
+
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Theme.dp(72)
+                    height: width
+                    radius: Theme.dp(22)
+                    gradient: Gradient {
+                        GradientStop { position: 0; color: root.hue[0] }
+                        GradientStop { position: 1; color: root.hue[1] }
+                    }
+                    Icon { anchors.centerIn: parent; name: root.icon; size: Theme.dp(38) }
+                    // Breathing ring while waiting
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: parent.width + Theme.dp(18)
+                        height: width
+                        radius: width / 2
+                        color: "transparent"
+                        border.width: Theme.dp(2)
+                        border.color: root.hue[1]
+                        SequentialAnimation on opacity {
+                            running: root.visible && !root.engine.hasVideo
+                            loops: Animation.Infinite
+                            NumberAnimation { from: 0.7; to: 0; duration: 1600; easing.type: Easing.OutCubic }
+                        }
+                        SequentialAnimation on scale {
+                            running: root.visible && !root.engine.hasVideo
+                            loops: Animation.Infinite
+                            NumberAnimation { from: 0.85; to: 1.25; duration: 1600; easing.type: Easing.OutCubic }
+                        }
+                    }
+                }
+                Text {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    text: !root.engine.online ? root.title + " nem fut"
+                          : root.engine.state === "connecting" ? "Kapcsolódás…"
+                          : root.engine.state === "error" ? root.engine.message || "Hiba"
+                          : "Várakozás telefonra"
+                    color: Theme.text
+                    font.family: Theme.font
+                    font.pixelSize: Theme.dp(22)
+                    font.weight: Font.DemiBold
+                    wrapMode: Text.Wrap
+                }
+                Text {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    text: root.hint
+                    color: Theme.textSecondary
+                    font.family: Theme.font
+                    font.pixelSize: Theme.dp(14)
+                    lineHeight: 1.25
+                    wrapMode: Text.Wrap
+                }
+            }
+        }
+
+        VButton {
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.margins: Theme.dp(24)
+            icon: "back"
+            text: "Menü"
+            onClicked: root.home()
+        }
+    }
+}

@@ -1,0 +1,339 @@
+#include "SystemControl.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QHostInfo>
+#include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLoggingCategory>
+#include <QNetworkInterface>
+#include <QPainter>
+#include <QProcess>
+#include <QRegularExpression>
+#include <QSet>
+#include <functional>
+#include <QStorageInfo>
+
+#include "Settings.h"
+
+Q_LOGGING_CATEGORY(lcSys, "vetra.system")
+
+namespace {
+constexpr auto kEqSink = "vetra_eq";                       // node.name in 20-vetra-eq.conf
+constexpr auto kHelper = "/usr/lib/vetra/vetra-helper";    // root helper, allowed via sudoers
+constexpr auto kMfiDir = "/var/lib/vetra/mfi";
+constexpr auto kSplashStaging = "/run/vetra/splash.png";   // the only path the helper accepts
+
+// Fire-and-forget command; finished(ok, stdout) is optional.
+void run(const QString &program, const QStringList &args,
+         std::function<void(bool, const QString &)> finished = {}, QObject *ctx = nullptr) {
+    auto *p = new QProcess(ctx);
+    p->setProcessChannelMode(QProcess::MergedChannels);
+    QObject::connect(p, &QProcess::finished, p, [p, finished](int code, QProcess::ExitStatus st) {
+        if (finished) finished(st == QProcess::NormalExit && code == 0, QString::fromUtf8(p->readAll()).trimmed());
+        p->deleteLater();
+    });
+    QObject::connect(p, &QProcess::errorOccurred, p, [p, finished, program](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart) {
+            qCWarning(lcSys) << "cannot start" << program;
+            if (finished) finished(false, QStringLiteral("%1 nem indítható").arg(program));
+            p->deleteLater();
+        }
+    });
+    p->start(program, args);
+}
+
+QString readFile(const QString &path) {
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()).trimmed() : QString();
+}
+
+// nmcli -t escapes ':' and '\' with a backslash.
+QStringList splitTerse(const QString &line) {
+    QStringList out;
+    QString cur;
+    for (int i = 0; i < line.size(); ++i) {
+        const QChar c = line[i];
+        if (c == '\\' && i + 1 < line.size()) {
+            cur += line[++i];
+        } else if (c == ':') {
+            out << cur;
+            cur.clear();
+        } else {
+            cur += c;
+        }
+    }
+    out << cur;
+    return out;
+}
+} // namespace
+
+// ------------------------------------------------------------------ audio
+
+AudioControl::AudioControl(Settings *settings, QObject *parent) : QObject(parent), m_settings(settings) {
+    m_eqDebounce.setSingleShot(true);
+    m_eqDebounce.setInterval(60);   // slider drags send many values; pw-cli once per frame-ish
+    connect(&m_eqDebounce, &QTimer::timeout, this, &AudioControl::applyEq);
+    connect(settings, &Settings::changed, this, [this](const QString &key) {
+        if (key == "audioVolume" || key == "audioMuted") applyVolume();
+        else if (key.startsWith("eq")) m_eqDebounce.start();
+    });
+}
+
+void AudioControl::applyAll() {
+    applyVolume();
+    applyEq();
+}
+
+void AudioControl::applyVolume() {
+    const double v = m_settings->value("audioVolume").toInt() / 100.0;
+    run("wpctl", {"set-volume", "@DEFAULT_AUDIO_SINK@", QString::number(v, 'f', 2)}, {}, this);
+    run("wpctl", {"set-mute", "@DEFAULT_AUDIO_SINK@", m_settings->value("audioMuted").toBool() ? "1" : "0"}, {}, this);
+}
+
+void AudioControl::applyEq() {
+    const QString params = QStringLiteral("{ params = [ \"eq_low:Gain\" %1 \"eq_mid:Gain\" %2 \"eq_high:Gain\" %3 ] }")
+                               .arg(m_settings->value("eqLow").toDouble(), 0, 'f', 1)
+                               .arg(m_settings->value("eqMid").toDouble(), 0, 'f', 1)
+                               .arg(m_settings->value("eqHigh").toDouble(), 0, 'f', 1);
+    // The filter node id changes when PipeWire restarts, so look it up each time (cheap, async).
+    run("pw-dump", {}, [this, params](bool ok, const QString &out) {
+        if (!ok) return;
+        for (const QJsonValue &v : QJsonDocument::fromJson(out.toUtf8()).array()) {
+            const QJsonObject o = v.toObject();
+            if (o.value("type").toString() == "PipeWire:Interface:Node" &&
+                o["info"].toObject()["props"].toObject()["node.name"].toString() == kEqSink) {
+                run("pw-cli", {"s", QString::number(o.value("id").toInt()), "Props", params}, {}, this);
+                return;
+            }
+        }
+        qCWarning(lcSys) << "EQ node" << kEqSink << "not found";
+    }, this);
+}
+
+// ------------------------------------------------------------------ display
+
+DisplayControl::DisplayControl(Settings *settings, QObject *parent) : QObject(parent), m_settings(settings) {
+    const QStringList devs = QDir("/sys/class/backlight").entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    if (!devs.isEmpty()) {
+        m_backlight = "/sys/class/backlight/" + devs.first();
+        m_max = qMax(1, readFile(m_backlight + "/max_brightness").toInt());
+    }
+    m_idle.setSingleShot(true);
+    connect(&m_idle, &QTimer::timeout, this, [this] { if (!m_keepAwake) setAsleep(true); });
+    connect(settings, &Settings::changed, this, [this](const QString &key) {
+        if (key == "displayBrightness") applyBrightness();
+        else if (key == "displaySleepMinutes") restartIdleTimer();
+    });
+    applyBrightness();
+    restartIdleTimer();
+}
+
+bool DisplayControl::userActivity() {
+    restartIdleTimer();
+    if (!m_asleep) return false;
+    setAsleep(false);
+    return true;
+}
+
+void DisplayControl::setKeepAwake(bool keep) {
+    m_keepAwake = keep;
+    if (keep) setAsleep(false);
+    restartIdleTimer();
+}
+
+void DisplayControl::applyBrightness() {
+    if (m_backlight.isEmpty() || m_asleep) return;
+    // Never fully dark from the slider: 5 % minimum keeps the screen findable.
+    const int pct = std::clamp(m_settings->value("displayBrightness").toInt(), 5, 100);
+    QFile f(m_backlight + "/brightness");
+    if (f.open(QIODevice::WriteOnly)) f.write(QByteArray::number(m_max * pct / 100));
+}
+
+void DisplayControl::setAsleep(bool asleep) {
+    if (m_asleep == asleep) return;
+    m_asleep = asleep;
+    if (!m_backlight.isEmpty()) {
+        QFile f(m_backlight + "/bl_power");
+        if (f.open(QIODevice::WriteOnly)) f.write(asleep ? "4" : "0");
+        if (!asleep) applyBrightness();
+    }
+    emit asleepChanged();
+}
+
+void DisplayControl::restartIdleTimer() {
+    const int minutes = m_settings->value("displaySleepMinutes").toInt();
+    if (minutes > 0) m_idle.start(minutes * 60 * 1000);
+    else m_idle.stop();
+}
+
+// ------------------------------------------------------------------ wifi
+
+WifiControl::WifiControl(QObject *parent) : QObject(parent) {
+    m_poll.setInterval(10000);
+    connect(&m_poll, &QTimer::timeout, this, [this] { refresh(false); });
+    m_poll.start();
+    refresh(false);
+}
+
+void WifiControl::scan() { refresh(true); }
+
+void WifiControl::refresh(bool rescan) {
+    run("nmcli", {"-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan",
+                  rescan ? "yes" : "no"},
+        [this](bool ok, const QString &out) {
+            if (!ok) return;
+            run("nmcli", {"-t", "-f", "NAME,TYPE", "connection", "show"}, [this, out](bool, const QString &known) {
+                QSet<QString> knownSet;
+                for (const QString &l : known.split('\n')) {
+                    const QStringList f = splitTerse(l);
+                    if (f.size() >= 2 && f[1].contains("wireless")) knownSet.insert(f[0]);
+                }
+                QMap<QString, QVariantMap> best;   // one row per SSID, strongest wins
+                m_current.clear();
+                m_signal = 0;
+                for (const QString &l : out.split('\n')) {
+                    const QStringList f = splitTerse(l);
+                    if (f.size() < 4 || f[1].isEmpty()) continue;
+                    const bool active = f[0] == "*";
+                    const int sig = f[2].toInt();
+                    if (active) {
+                        m_current = f[1];
+                        m_signal = sig;
+                    }
+                    QVariantMap &row = best[f[1]];
+                    if (row.isEmpty() || sig > row.value("signal").toInt() || active) {
+                        row = {{"ssid", f[1]}, {"signal", sig}, {"secure", !f[3].isEmpty() && f[3] != "--"},
+                               {"active", active || row.value("active").toBool()}, {"known", knownSet.contains(f[1])}};
+                    }
+                }
+                QList<QVariantMap> rows = best.values();
+                std::sort(rows.begin(), rows.end(), [](const QVariantMap &a, const QVariantMap &b) {
+                    if (a.value("active") != b.value("active")) return a.value("active").toBool();
+                    return a.value("signal").toInt() > b.value("signal").toInt();
+                });
+                m_networks.clear();
+                for (const auto &r : rows) m_networks << r;
+                emit networksChanged();
+            }, this);
+        }, this);
+}
+
+void WifiControl::connectTo(const QString &ssid, const QString &password) {
+    setBusy(true);
+    QStringList args = {"device", "wifi", "connect", ssid};
+    if (!password.isEmpty()) args << "password" << password;
+    run("nmcli", args, [this](bool ok, const QString &out) {
+        setBusy(false);
+        emit result(ok, ok ? QStringLiteral("Csatlakozva") : out.section('\n', -1));
+        refresh(false);
+    }, this);
+}
+
+void WifiControl::forget(const QString &ssid) {
+    run("nmcli", {"connection", "delete", "id", ssid}, [this](bool, const QString &) { refresh(false); }, this);
+}
+
+void WifiControl::setBusy(bool b) {
+    if (m_busy == b) return;
+    m_busy = b;
+    emit busyChanged();
+}
+
+// ------------------------------------------------------------------ system
+
+SystemControl::SystemControl(QObject *parent) : QObject(parent) {
+    auto *t = new QTimer(this);
+    t->setInterval(5000);
+    connect(t, &QTimer::timeout, this, &SystemControl::refreshInfo);
+    t->start();
+    refreshInfo();
+}
+
+QString SystemControl::version() const { return QStringLiteral(VETRA_VERSION); }
+
+bool SystemControl::mfiInstalled() const {
+    return QFileInfo::exists(QString(kMfiDir) + "/certificate.p7b") &&
+           QFileInfo::exists(QString(kMfiDir) + "/identity.pk8");
+}
+
+void SystemControl::refreshInfo() {
+    QStringList ips;
+    for (const QNetworkInterface &i : QNetworkInterface::allInterfaces()) {
+        if (i.flags().testFlag(QNetworkInterface::IsLoopBack) || !i.flags().testFlag(QNetworkInterface::IsUp)) continue;
+        for (const QNetworkAddressEntry &e : i.addressEntries())
+            if (e.ip().protocol() == QAbstractSocket::IPv4Protocol) ips << e.ip().toString();
+    }
+    const double temp = readFile("/sys/class/thermal/thermal_zone0/temp").toDouble() / 1000.0;
+    const qint64 up = qint64(readFile("/proc/uptime").section(' ', 0, 0).toDouble());
+    qint64 memTotal = 0, memAvail = 0;
+    for (const QString &l : readFile("/proc/meminfo").split('\n')) {
+        if (l.startsWith("MemTotal:")) memTotal = l.section(QRegularExpression("\\s+"), 1, 1).toLongLong();
+        if (l.startsWith("MemAvailable:")) memAvail = l.section(QRegularExpression("\\s+"), 1, 1).toLongLong();
+    }
+    const QStorageInfo root = QStorageInfo::root();
+    m_info = {
+        {"hostname", QHostInfo::localHostName()},
+        {"ip", ips.join(", ")},
+        {"model", readFile("/proc/device-tree/model").remove(QChar('\0'))},
+        {"temperature", temp > 0 ? QString::number(temp, 'f', 1) + " °C" : QString("–")},
+        {"uptime", QStringLiteral("%1 ó %2 p").arg(up / 3600).arg((up / 60) % 60)},
+        {"memory", memTotal ? QStringLiteral("%1 / %2 MB").arg((memTotal - memAvail) / 1024).arg(memTotal / 1024) : QString("–")},
+        {"disk", QStringLiteral("%1 / %2 GB").arg((root.bytesTotal() - root.bytesAvailable()) / 1e9, 0, 'f', 1)
+                     .arg(root.bytesTotal() / 1e9, 0, 'f', 1)},
+    };
+    emit infoChanged();
+}
+
+void SystemControl::reboot() { run("systemctl", {"reboot"}); }
+void SystemControl::powerOff() { run("systemctl", {"poweroff"}); }
+void SystemControl::restartEngines() { helper("restart-engines", {}); }
+void SystemControl::exportLogs() { helper("export-logs", {}); }
+void SystemControl::resetSplash() { helper("splash-reset", {}); }
+void SystemControl::setHotspot(bool on) { helper("hotspot", {on ? "on" : "off"}); }
+
+void SystemControl::findSplashImages() {
+    // The helper mounts the first USB stick read-only at /run/vetra/usb (no-op without one).
+    run("sudo", {"-n", kHelper, "mount-usb"}, [this](bool, const QString &) {
+        m_splash.clear();
+        for (const QString &dir : {QStringLiteral("/run/vetra/usb"), QStringLiteral("/boot/firmware")}) {
+            const QFileInfoList files = QDir(dir).entryInfoList({"*.png", "*.jpg", "*.jpeg", "*.PNG", "*.JPG", "*.JPEG"},
+                                                                 QDir::Files | QDir::Readable);
+            for (const QFileInfo &f : files) {
+                if (f.size() > 30 * 1024 * 1024) continue;
+                m_splash << QVariantMap{{"path", f.absoluteFilePath()}, {"name", f.fileName()},
+                                        {"source", dir.startsWith("/run") ? "USB" : "boot"}};
+            }
+        }
+        emit splashCandidatesChanged();
+    }, this);
+}
+
+void SystemControl::applySplash(const QString &path, int width, int height) {
+    // Decode and scale here (Qt handles PNG/JPEG and EXIF orientation); the root helper
+    // only ever copies our fixed staging file, so it never parses untrusted images.
+    QImage img(path);
+    if (img.isNull() || width <= 0 || height <= 0) {
+        emit helperFinished("splash-apply", false, QStringLiteral("A kép nem olvasható"));
+        return;
+    }
+    QImage out(width, height, QImage::Format_RGB32);
+    out.fill(Qt::black);
+    const QImage scaled = img.scaled(width, height, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+    QPainter(&out).drawImage((width - scaled.width()) / 2, (height - scaled.height()) / 2, scaled);
+    QDir().mkpath(QFileInfo(kSplashStaging).absolutePath());
+    if (!out.save(kSplashStaging, "PNG")) {
+        emit helperFinished("splash-apply", false, QStringLiteral("Nem sikerült menteni"));
+        return;
+    }
+    helper("splash-apply", {});
+}
+
+void SystemControl::helper(const QString &action, const QStringList &args) {
+    run("sudo", QStringList{"-n", kHelper, action} + args, [this, action](bool ok, const QString &out) {
+        emit helperFinished(action, ok, out.section('\n', -1));
+    }, this);
+}

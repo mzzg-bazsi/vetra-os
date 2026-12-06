@@ -1,0 +1,7 @@
+build/
+.gradle/
+engines/carplay/build/
+engines/carplay/.kotlin/
+*.img
+*.img.xz
+.DS_Store

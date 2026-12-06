@@ -1,0 +1,6 @@
+[submodule "engines/carplay/diplay"]
+	path = engines/carplay/diplay
+	url = https://github.com/shihabal3amri/DiPlay.git
+[submodule "engines/aa/aasdk"]
+	path = engines/aa/aasdk
+	url = https://github.com/opencardev/aasdk.git
