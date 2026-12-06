@@ -1,0 +1,4 @@
+# Backlight of the DSI display: brightness and screen-off (bl_power) for the menu.
+SUBSYSTEM=="backlight", ACTION=="add", RUN+="/bin/chgrp video /sys%p/brightness /sys%p/bl_power", RUN+="/bin/chmod g+w /sys%p/brightness /sys%p/bl_power"
+# Android phones on USB (Android Open Accessory switch and the accessory itself) for the AA engine.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", MODE="0660", GROUP="plugdev"

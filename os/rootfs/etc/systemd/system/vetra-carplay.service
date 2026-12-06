@@ -1,0 +1,16 @@
+[Unit]
+Description=Vetra CarPlay engine (DiPlay)
+After=vetra-shell.service bluetooth.service avahi-daemon.service NetworkManager.service
+PartOf=bluetooth.service
+
+[Service]
+User=vetra
+StateDirectory=vetra/carplay
+Environment=VETRA_MFI_DIR=/var/lib/vetra/mfi
+ExecStart=/usr/lib/vetra/carplay/bin/vetra-carplay
+Restart=always
+RestartSec=2
+Nice=-5
+
+[Install]
+WantedBy=multi-user.target

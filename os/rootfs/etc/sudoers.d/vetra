@@ -1,0 +1,2 @@
+# The menu and the engines may run exactly this helper as root (it validates its own arguments).
+vetra ALL=(root) NOPASSWD: /usr/lib/vetra/vetra-helper

@@ -1,0 +1,14 @@
+[Unit]
+Description=Vetra Android Auto engine (aasdk)
+After=vetra-shell.service bluetooth.service NetworkManager.service
+PartOf=bluetooth.service
+
+[Service]
+User=vetra
+ExecStart=/usr/lib/vetra/vetra-aa
+Restart=always
+RestartSec=2
+Nice=-5
+
+[Install]
+WantedBy=multi-user.target

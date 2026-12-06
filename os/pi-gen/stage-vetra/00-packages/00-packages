@@ -1,0 +1,9 @@
+qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtquick-virtualkeyboard
+qml6-module-qtqml-workerscript qml6-module-qtquick-layouts
+qt6-qpa-plugins qt6-svg-plugins qt6-virtualkeyboard-plugin
+gstreamer1.0-qt6 gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad
+gstreamer1.0-libav gstreamer1.0-gl gstreamer1.0-pipewire
+pipewire wireplumber pipewire-alsa libspa-0.2-bluetooth
+bluez avahi-daemon avahi-utils network-manager polkitd jq
+openjdk-21-jre-headless
+plymouth fonts-inter

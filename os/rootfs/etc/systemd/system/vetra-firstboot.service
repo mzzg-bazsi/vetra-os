@@ -1,0 +1,11 @@
+[Unit]
+Description=Vetra: import MFi files and boot image from the boot partition
+After=local-fs.target
+Before=vetra-shell.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/vetra/vetra-firstboot
+
+[Install]
+WantedBy=multi-user.target

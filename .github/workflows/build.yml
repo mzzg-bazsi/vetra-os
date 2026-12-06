@@ -1,0 +1,60 @@
+# Builds Vetra OS on a native arm64 runner and, for a v* tag, publishes the image and the
+# Raspberry Pi Imager manifest (os_list.json) as a GitHub Release.
+name: Build Vetra OS
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Version
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          [ "$GITHUB_REF_TYPE" = tag ] || v="0.0.0-${GITHUB_SHA::7}"
+          echo "VETRA_VERSION=$v" >> "$GITHUB_ENV"
+
+      - name: Build environment (Debian Trixie arm64)
+        run: docker build -t vetra-dev tools/devenv
+
+      - name: Build menu, engines and helpers
+        run: docker run --rm -v "$PWD:/src" -w /src -e VETRA_VERSION vetra-dev tools/build-dist.sh
+
+      - name: Build image (pi-gen)
+        run: |
+          echo "IMG_FILENAME=vetra-os-$VETRA_VERSION" >> os/pi-gen/config
+          echo "ARCHIVE_FILENAME=vetra-os-$VETRA_VERSION" >> os/pi-gen/config
+          os/build-image.sh
+
+      - name: Imager manifest
+        run: |
+          img=$(ls build/pi-gen/deploy/*.img.xz | head -1)
+          cp "$img" "vetra-os-$VETRA_VERSION.img.xz"
+          os/imager/make-os-list.sh "vetra-os-$VETRA_VERSION.img.xz" "$VETRA_VERSION" > os_list.json
+          cat os_list.json
+
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type != 'tag'
+        with:
+          name: vetra-os-${{ env.VETRA_VERSION }}
+          path: |
+            vetra-os-*.img.xz
+            os_list.json
+
+      - uses: softprops/action-gh-release@v2
+        if: github.ref_type == 'tag'
+        with:
+          files: |
+            vetra-os-*.img.xz
+            os_list.json

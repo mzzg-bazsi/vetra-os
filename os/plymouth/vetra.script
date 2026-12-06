@@ -1,0 +1,15 @@
+# Vetra boot screen: one full-screen image (splash.png), nothing else - no text, no spinner.
+# splash.png is the default logo picture or the user's own boot image (Settings -> Display).
+Window.SetBackgroundTopColor(0.027, 0.031, 0.043);
+Window.SetBackgroundBottomColor(0.027, 0.031, 0.043);
+
+image = Image("splash.png");
+sprite = Sprite(image.Scale(Window.GetWidth(), Window.GetHeight()));
+sprite.SetX(Window.GetX());
+sprite.SetY(Window.GetY());
+sprite.SetZ(-100);
+
+# Keep messages, prompts and progress off the screen.
+fun noop() {}
+Plymouth.SetMessageFunction(noop);
+Plymouth.SetDisplayNormalFunction(noop);
