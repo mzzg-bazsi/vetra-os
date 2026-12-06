@@ -29,6 +29,8 @@ touch "$WORK/stage2/SKIP_IMAGES"
 
 cd "$WORK"
 if [ "${PIGEN_DOCKER:-1}" = 1 ]; then
+    # A failed earlier run leaves pi-gen's work container behind, which blocks a fresh build.
+    [ "${CONTINUE:-0}" = 1 ] || docker rm -v pigen_work >/dev/null 2>&1 || true
     ./build-docker.sh
 else
     sudo ./build.sh
