@@ -12,15 +12,18 @@ mkdir -p "$STATE"
 chown vetra:vetra "$STATE"
 
 if [ -f "$BOOT/mfi/identity.pk8" ] && [ -f "$BOOT/mfi/certificate.p7b" ]; then
-    install -d -m 750 -o root -g vetra "$STATE/mfi"
-    install -m 640 -o root -g vetra "$BOOT/mfi/identity.pk8" "$STATE/mfi/identity.pk8"
-    install -m 640 -o root -g vetra "$BOOT/mfi/certificate.p7b" "$STATE/mfi/certificate.p7b"
-    # The private key must not stay on a partition any computer can read.
-    shred -u "$BOOT/mfi/identity.pk8" 2>/dev/null || rm -f "$BOOT/mfi/identity.pk8"
-    rm -f "$BOOT/mfi/certificate.p7b"
-    rmdir "$BOOT/mfi" 2>/dev/null || true
-    sync
-    echo "MFi files imported"
+    if install -d -m 750 -o root -g vetra "$STATE/mfi" &&
+       install -m 640 -o root -g vetra "$BOOT/mfi/identity.pk8" "$STATE/mfi/identity.pk8" &&
+       install -m 640 -o root -g vetra "$BOOT/mfi/certificate.p7b" "$STATE/mfi/certificate.p7b"; then
+        # The private key must not stay on a partition any computer can read.
+        shred -u "$BOOT/mfi/identity.pk8" 2>/dev/null || rm -f "$BOOT/mfi/identity.pk8"
+        rm -f "$BOOT/mfi/certificate.p7b"
+        rmdir "$BOOT/mfi" 2>/dev/null || true
+        sync
+        echo "MFi files imported"
+    else
+        echo "MFi import failed, files left on the boot partition" >&2
+    fi
 fi
 
 if [ -f "$BOOT/splash.png" ]; then

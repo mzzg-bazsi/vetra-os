@@ -3,7 +3,9 @@ IMG_NAME=vetra-os
 PI_GEN_RELEASE="Vetra OS"
 RELEASE=trixie
 TARGET_HOSTNAME=vetra
-FIRST_USER_NAME=vetra
+# Admin login only; the Imager's customization renames it. The menu and engines run as the
+# separate system user "vetra" (created in stage-vetra), which nothing renames.
+FIRST_USER_NAME=admin
 DISABLE_FIRST_BOOT_USER_RENAME=1
 ENABLE_SSH=0
 LOCALE_DEFAULT=hu_HU.UTF-8

@@ -109,7 +109,11 @@ boot-log)
         journalctl -b --no-pager -o short-monotonic -u vetra-shell -u vetra-carplay -u vetra-aa -u vetra-firstboot | tail -n 400
         echo "== errors"
         journalctl -b --no-pager -o short-monotonic -p err | tail -n 150
-    } | sed -E 's/(psk|password|passphrase)[^ ]*/\1=<removed>/Ig' > /boot/firmware/vetra-boot.log
+        echo "== users"
+        getent passwd vetra || echo "no vetra user"
+        echo "== cloud-init"
+        grep -E 'WARNING|ERROR|Traceback|Error' /var/log/cloud-init.log 2>/dev/null | tail -n 60 || true
+    } | sed -E 's/(psk|passw|passphrase|hashed)[^ ]*/\1=<removed>/Ig' > /boot/firmware/vetra-boot.log
     sync
     echo "ok"
     ;;

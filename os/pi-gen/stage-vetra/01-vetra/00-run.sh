@@ -12,11 +12,13 @@ chmod 440 "${ROOTFS_DIR}/etc/sudoers.d/vetra"
 
 on_chroot <<CHROOT
 ldconfig
-# pi-gen gives the first user password-less sudo for everything. The vetra user runs the
-# network-facing phone engines, so it gets only /usr/lib/vetra/vetra-helper (etc/sudoers.d/vetra).
+# The menu and engines run as a system user of their own. Not the first user (UID 1000): the
+# Imager's customization renames that one to whatever name the user typed in.
+id -u vetra >/dev/null 2>&1 || useradd --system --user-group --create-home --home-dir /home/vetra \
+    --shell /usr/sbin/nologin --groups video,render,input,audio,bluetooth,plugdev,netdev vetra
+# pi-gen gives the first user password-less sudo for everything; vetra gets only
+# /usr/lib/vetra/vetra-helper (etc/sudoers.d/vetra).
 rm -f /etc/sudoers.d/010_pi-nopasswd
-gpasswd -d vetra sudo || true
-usermod -aG video,render,input,audio,bluetooth,plugdev,netdev vetra
 # The menu replaces the text console: no login prompt on tty1, nothing printed on screen.
 systemctl disable getty@tty1.service
 systemctl mask getty@tty1.service
