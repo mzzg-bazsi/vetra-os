@@ -12,6 +12,10 @@ chmod 440 "${ROOTFS_DIR}/etc/sudoers.d/vetra"
 
 on_chroot <<CHROOT
 ldconfig
+# pi-gen gives the first user password-less sudo for everything. The vetra user runs the
+# network-facing phone engines, so it gets only /usr/lib/vetra/vetra-helper (etc/sudoers.d/vetra).
+rm -f /etc/sudoers.d/010_pi-nopasswd
+gpasswd -d vetra sudo || true
 usermod -aG video,render,input,audio,bluetooth,plugdev,netdev vetra
 # The menu replaces the text console: no login prompt on tty1, nothing printed on screen.
 systemctl disable getty@tty1.service

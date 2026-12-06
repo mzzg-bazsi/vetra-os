@@ -14,6 +14,9 @@ fi
 
 cp os/pi-gen/config "$WORK/config"
 echo "IMG_DATE=$(date +%Y-%m-%d)" >> "$WORK/config"
+# pi-gen requires a password for the first user. Nobody logs in (no SSH, no visible console),
+# so it is random per build and never stored anywhere.
+echo "FIRST_USER_PASS='$(openssl rand -hex 24)'" >> "$WORK/config"
 rm -rf "$WORK/stage-vetra"
 cp -a os/pi-gen/stage-vetra "$WORK/stage-vetra"
 mkdir -p "$WORK/stage-vetra/01-vetra/files"
