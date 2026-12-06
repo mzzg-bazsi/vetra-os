@@ -8,6 +8,12 @@ BOOT=/boot/firmware
 STATE=/var/lib/vetra
 THEME=/usr/share/plymouth/themes/vetra
 
+# Raspberry Pi OS boots radios rfkill-blocked; pi-gen's allow-list misses the Pi 4's Bluetooth
+# UART. Unblock Bluetooth here (systemd-rfkill then remembers it).
+for r in /sys/class/rfkill/rfkill*; do
+    [ "$(cat "$r/type" 2>/dev/null)" = bluetooth ] && echo 0 > "$r/soft"
+done
+
 mkdir -p "$STATE"
 chown vetra:vetra "$STATE"
 

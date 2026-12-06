@@ -1,6 +1,6 @@
 [Unit]
 Description=Vetra: import MFi files and boot image from the boot partition
-After=local-fs.target
+After=local-fs.target hciuart.service
 Before=vetra-shell.service
 
 [Service]

@@ -12,5 +12,7 @@ LOCALE_DEFAULT=hu_HU.UTF-8
 KEYBOARD_KEYMAP=hu
 KEYBOARD_LAYOUT="Hungarian"
 TIMEZONE_DEFAULT=Europe/Budapest
+# Without a Wi-Fi country Raspberry Pi OS keeps the radios rfkill-blocked.
+WPA_COUNTRY=HU
 DEPLOY_COMPRESSION=xz
 STAGE_LIST="stage0 stage1 stage2 stage-vetra"
