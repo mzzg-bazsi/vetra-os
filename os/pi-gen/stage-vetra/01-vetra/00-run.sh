@@ -37,6 +37,8 @@ cat >> "$CONFIG" <<CFG
 disable_splash=1
 avoid_warnings=1
 dtparam=audio=on
+# The jack hisses with the firmware's dither while the output is open but quiet.
+disable_audio_dither=1
 CFG
 
 CMDLINE="${ROOTFS_DIR}/boot/firmware/cmdline.txt"
