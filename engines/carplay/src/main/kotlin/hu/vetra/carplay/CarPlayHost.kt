@@ -272,6 +272,9 @@ class CarPlayHost(
             // microphone off, so nothing is recorded.
             microphone = true,
             microphoneOpus = true,
+            // DiPlay's buffered music stream (iOS 17+): apps that support it send music ahead over
+            // TCP and DiPlay feeds it to us in real time, so Wi-Fi gaps no longer stutter.
+            mainBufferedAudio = true,
             manufacturer = "Vetra",
             model = "VetraOS",
             oemLabel = DEVICE_NAME,
