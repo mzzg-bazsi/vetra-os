@@ -15,6 +15,8 @@ class MediaBridge(private val shell: ShellLink, private val sizeProvider: () -> 
     @Volatile private var recovery: (() -> Unit)? = null
     private val streams = ConcurrentHashMap<AudioStreamId, Int>()
     private val formats = ConcurrentHashMap<AudioStreamId, AudioFormat>()
+    private var packets = 0L
+    private var payloadBytes = 0L
 
     override fun onVideoConfig(type: Int, codecData: ByteArray) {
         if (type != MAIN_SCREEN) return
@@ -71,6 +73,12 @@ class MediaBridge(private val shell: ShellLink, private val sizeProvider: () -> 
     override fun onAudioRtp(id: AudioStreamId, format: AudioFormat, rtp: ByteArray, sample: Int) {
         val index = streams[id] ?: return
         if (rtp.size <= RTP_HEADER) return
+        // Diagnostics: ~6-byte AAC frames are the iPhone's silence; real music is hundreds of bytes.
+        packets++; payloadBytes += rtp.size - RTP_HEADER
+        if (packets % 500 == 0L) {
+            Log.i("CarPlay audio ${id.audioType}: ${packets} packets, avg payload ${payloadBytes / 500} bytes")
+            payloadBytes = 0
+        }
         if (format.codec == AudioCodecKind.LPCM) {
             // AirPlay LPCM is big-endian; the shell expects s16le.
             val pcm = rtp.copyOfRange(RTP_HEADER, rtp.size - (rtp.size - RTP_HEADER) % 2)

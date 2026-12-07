@@ -147,6 +147,13 @@ void VideoPipeline::stop() { destroyPipeline(m_pipeline, m_src); }
 
 void VideoPipeline::push(const QByteArray &annexB, quint64 ptsUs) {
     if (!m_src) return;
+    // appsrc keeps queueing past max-bytes: if the decoder falls behind, memory fills until the Pi
+    // freezes. Drop the backlog instead and restart from the next keyframe.
+    if (gst_app_src_get_current_level_bytes(GST_APP_SRC(m_src)) > 4 * 1024 * 1024) {
+        if (!m_waitIdr) qCWarning(lcMedia) << "video decoder behind; dropping until the next keyframe";
+        m_waitIdr = true;
+        emit needKeyframe();
+    }
     if (m_waitIdr) {
         if (!startsDecodable(annexB)) return;   // a P-frame without its reference only shows garbage
         m_waitIdr = false;
@@ -245,7 +252,10 @@ AudioPipeline::~AudioPipeline() {
 }
 
 void AudioPipeline::push(const QByteArray &data, quint64 ptsUs) {
-    if (m_src) gst_app_src_push_buffer(GST_APP_SRC(m_src), bufferFrom(data, ptsUs));
+    if (!m_src) return;
+    // Bounded like the video: a stalled audio pipeline must not eat the Pi's memory.
+    if (gst_app_src_get_current_level_bytes(GST_APP_SRC(m_src)) > 1024 * 1024) return;
+    gst_app_src_push_buffer(GST_APP_SRC(m_src), bufferFrom(data, ptsUs));
 }
 
 void AudioPipeline::setDucked(bool ducked) {
