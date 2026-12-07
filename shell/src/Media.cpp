@@ -224,11 +224,7 @@ AudioPipeline::AudioPipeline(const QVariantMap &config, QObject *parent)
     }
     const QByteArray desc = QByteArray(
         "appsrc name=src is-live=true format=time do-timestamp=true max-bytes=1048576 "
-        "! queue max-size-time=1000000000 leaky=downstream ! decodebin ! audioconvert ! audioresample "
-        // Jitter buffer: hold back this much decoded audio before playing; pipewiresink takes
-        // buffers at the graph's pace, so the cushion stays and Wi-Fi hiccups do not stutter.
-        "! queue max-size-buffers=0 max-size-bytes=0 max-size-time=2000000000 min-threshold-time="
-        + QByteArray::number(m_purpose == "media" ? 400000000 : 120000000) + " "
+        "! queue max-size-time=200000000 leaky=downstream ! decodebin ! audioconvert ! audioresample "
         // sync=false: the phone already paces the stream in real time, and with this live appsrc a
         // syncing pipewiresink waited on the clock and played nothing.
         "! volume name=vol ! pipewiresink client-name=vetra sync=false stream-properties=\"props,media.role=")
