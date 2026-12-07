@@ -56,6 +56,9 @@ QVariant Settings::updateValue(const QString &key, const QVariant &input) {
     QVariant v = input;
     v.convert(value(key).metaType());
     m_store.setValue(key, v);
+    // Store before announcing: listeners read the map (QQmlPropertyMap would only store it after
+    // this returns, so a mute toggle from QML applied the old state).
+    insert(key, v);
     emit changed(key, v);
     return v;
 }

@@ -15,6 +15,8 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSet>
+#include <algorithm>
+#include <cmath>
 #include <functional>
 #include <QStorageInfo>
 
@@ -212,10 +214,16 @@ void AudioControl::applyVolume() {
 }
 
 void AudioControl::applyEq() {
-    const QString params = QStringLiteral("{ params = [ \"eq_low:Gain\" %1 \"eq_mid:Gain\" %2 \"eq_high:Gain\" %3 ] }")
-                               .arg(m_settings->value("eqLow").toDouble(), 0, 'f', 1)
-                               .arg(m_settings->value("eqMid").toDouble(), 0, 'f', 1)
-                               .arg(m_settings->value("eqHigh").toDouble(), 0, 'f', 1);
+    const double low = m_settings->value("eqLow").toDouble();
+    const double mid = m_settings->value("eqMid").toDouble();
+    const double high = m_settings->value("eqHigh").toDouble();
+    // Turn the whole signal down by the largest boost, so boosted bands do not clip.
+    const double headroom = std::pow(10.0, -std::max({0.0, low, mid, high}) / 20.0);
+    const QString params = QStringLiteral("{ params = [ \"pre:Mult\" %4 \"eq_low:Gain\" %1 \"eq_mid:Gain\" %2 \"eq_high:Gain\" %3 ] }")
+                               .arg(low, 0, 'f', 1)
+                               .arg(mid, 0, 'f', 1)
+                               .arg(high, 0, 'f', 1)
+                               .arg(headroom, 0, 'f', 4);
     // The filter node id changes when PipeWire restarts, so look it up each time (cheap, async).
     run("pw-dump", {}, [this, params](bool ok, const QString &out) {
         if (!ok) return;
