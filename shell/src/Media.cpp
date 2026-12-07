@@ -123,7 +123,7 @@ void VideoPipeline::start() {
     const QByteArray desc =
         "appsrc name=src is-live=true format=time do-timestamp=true max-bytes=8388608 "
         "caps=video/x-h264,stream-format=byte-stream,alignment=au "
-        "! h264parse ! " + decoder + " ! " + upload + " ! qml6glsink name=sink sync=false force-aspect-ratio=false";
+        "! h264parse ! " + decoder + " ! " + upload + " ! qml6glsink name=sink sync=false";
     qCInfo(lcMedia) << "video pipeline:" << desc;
     GError *err = nullptr;
     m_pipeline = gst_parse_launch(desc.constData(), &err);
@@ -206,13 +206,6 @@ GstCaps *audioCaps(const QVariantMap &c) {
     return caps;
 }
 
-const char *roleFor(const QString &purpose) {
-    if (purpose == "navigation") return "Navigation";
-    if (purpose == "voice") return "Assistant";
-    if (purpose == "call") return "Communication";
-    if (purpose == "alert") return "Notification";
-    return "Music";
-}
 } // namespace
 
 AudioPipeline::AudioPipeline(const QVariantMap &config, QObject *parent)
@@ -225,8 +218,9 @@ AudioPipeline::AudioPipeline(const QVariantMap &config, QObject *parent)
     const QByteArray desc = QByteArray(
         "appsrc name=src is-live=true format=time do-timestamp=true max-bytes=1048576 "
         "! queue max-size-time=200000000 leaky=downstream ! decodebin ! audioconvert ! audioresample "
-        "! volume name=vol ! pipewiresink client-name=vetra stream-properties=\"props,media.role=")
-        + roleFor(m_purpose) + "\"";
+        // ALSA "default" is PipeWire's ALSA plugin (same route as speaker-test: EQ, then the chosen
+        // output). pipewiresink stayed in preroll here and played nothing.
+        "! volume name=vol ! alsasink device=default");
     GError *err = nullptr;
     m_pipeline = gst_parse_launch(desc.constData(), &err);
     if (!m_pipeline) {
