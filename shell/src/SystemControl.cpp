@@ -105,6 +105,9 @@ AudioControl::AudioControl(Settings *settings, QObject *parent) : QObject(parent
 }
 
 void AudioControl::applyAll() {
+    // The jack's own mixer goes up to +4 dB and clips; PipeWire does the volume in software
+    // (51-vetra-soft-volume.conf), so keep the hardware at unity gain.
+    run("amixer", {"-q", "-c", "Headphones", "sset", "PCM", "0dB"}, {}, this);
     applyOutput();
     applyEq();
 }
