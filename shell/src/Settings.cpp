@@ -8,9 +8,14 @@ const QList<QPair<QString, QVariant>> kDefaults = {
     {"audioVolume", 60},
     {"audioMuted", false},
     {"audioOutput", QString()},      // PipeWire node.name; empty = automatic
-    {"eqLow", 0},
-    {"eqMid", 0},
-    {"eqHigh", 0},
+    {"eq0", 0},                     // 8-band EQ gains in dB: 63 Hz .. 8 kHz
+    {"eq1", 0},
+    {"eq2", 0},
+    {"eq3", 0},
+    {"eq4", 0},
+    {"eq5", 0},
+    {"eq6", 0},
+    {"eq7", 0},
     {"displayBrightness", 80},
     {"displaySleepMinutes", 0},      // 0 = never
     {"autoSwitch", true},            // show the phone as soon as it connects

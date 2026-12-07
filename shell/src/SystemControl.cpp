@@ -213,17 +213,27 @@ void AudioControl::applyVolume() {
     }, this);
 }
 
+constexpr int kEqBands = 8;   // eq0..eq7 in 20-vetra-eq.conf
+
 void AudioControl::applyEq() {
-    const double low = m_settings->value("eqLow").toDouble();
-    const double mid = m_settings->value("eqMid").toDouble();
-    const double high = m_settings->value("eqHigh").toDouble();
-    // Turn the whole signal down by the largest boost, so boosted bands do not clip.
-    const double headroom = std::pow(10.0, -std::max({0.0, low, mid, high}) / 20.0);
-    const QString params = QStringLiteral("{ params = [ \"pre:Mult\" %4 \"eq_low:Gain\" %1 \"eq_mid:Gain\" %2 \"eq_high:Gain\" %3 ] }")
-                               .arg(low, 0, 'f', 1)
-                               .arg(mid, 0, 'f', 1)
-                               .arg(high, 0, 'f', 1)
-                               .arg(headroom, 0, 'f', 4);
+    double gain[kEqBands];
+    QString gains;
+    for (int band = 0; band < kEqBands; ++band) {
+        gain[band] = m_settings->value(QStringLiteral("eq%1").arg(band)).toDouble();
+        gains += QStringLiteral(" \"eq%1:Gain\" %2").arg(band).arg(gain[band], 0, 'f', 1);
+    }
+    // Turn the whole signal down by the largest boost, so boosted bands do not clip. Octave-spaced
+    // bands overlap: a neighbour adds roughly half its boost at this band's centre.
+    double maxBoost = 0;
+    for (int band = 0; band < kEqBands; ++band) {
+        double b = gain[band];
+        if (band > 0) b += std::max(0.0, gain[band - 1]) / 2;
+        if (band + 1 < kEqBands) b += std::max(0.0, gain[band + 1]) / 2;
+        maxBoost = std::max(maxBoost, b);
+    }
+    const QString params = QStringLiteral("{ params = [ \"pre:Mult\" %1%2 ] }")
+                               .arg(std::pow(10.0, -maxBoost / 20.0), 0, 'f', 4)
+                               .arg(gains);
     // The filter node id changes when PipeWire restarts, so look it up each time (cheap, async).
     run("pw-dump", {}, [this, params](bool ok, const QString &out) {
         if (!ok) return;

@@ -44,15 +44,16 @@ Column {
 
     VSection { text: "Hangszínszabályzó" }
     Repeater {
-        model: [{ key: "eqLow", label: "Mély" }, { key: "eqMid", label: "Közép" }, { key: "eqHigh", label: "Magas" }]
+        model: ["63 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz"]
         Row {
             required property var modelData
+            required property int index
             width: parent.width
             spacing: Theme.dp(12)
             Text {
                 width: Theme.dp(70)
                 anchors.verticalCenter: parent.verticalCenter
-                text: modelData.label
+                text: modelData
                 color: Theme.textSecondary
                 font.family: Theme.font
                 font.pixelSize: Theme.dp(15)
@@ -63,8 +64,8 @@ Column {
                 to: 12
                 centered: true
                 suffix: " dB"
-                value: Settings[modelData.key]
-                onMoved: (v) => Settings[modelData.key] = v
+                value: Settings["eq" + index]
+                onMoved: (v) => Settings["eq" + index] = v
             }
         }
     }
@@ -73,16 +74,15 @@ Column {
         spacing: Theme.dp(8)
         topPadding: Theme.dp(4)
         Repeater {
-            model: [{ label: "Semleges", v: [0, 0, 0] }, { label: "Basszus+", v: [6, 0, 1] },
-                    { label: "Beszéd", v: [-3, 3, 2] }, { label: "Magas+", v: [0, 0, 5] }]
+            model: [{ label: "Semleges", v: [0, 0, 0, 0, 0, 0, 0, 0] },
+                    { label: "Basszus+", v: [6, 5, 2, 0, 0, 0, 0, 1] },
+                    { label: "Beszéd", v: [-4, -2, 0, 2, 3, 3, 2, 0] },
+                    { label: "Magas+", v: [0, 0, 0, 0, 0, 1, 3, 5] },
+                    { label: "Rock", v: [4, 3, 0, -2, -1, 1, 3, 4] }]
             VButton {
                 required property var modelData
                 text: modelData.label
-                onClicked: {
-                    Settings.eqLow = modelData.v[0]
-                    Settings.eqMid = modelData.v[1]
-                    Settings.eqHigh = modelData.v[2]
-                }
+                onClicked: for (let i = 0; i < modelData.v.length; ++i) Settings["eq" + i] = modelData.v[i]
             }
         }
     }

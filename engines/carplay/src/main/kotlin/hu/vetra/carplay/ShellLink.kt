@@ -128,10 +128,16 @@ class ShellLink(private val path: String) {
         val buffers = if (b != null) arrayOf(header, ByteBuffer.wrap(a), ByteBuffer.wrap(b, bOffset, bLength))
                       else arrayOf(header, ByteBuffer.wrap(a))
         synchronized(writeLock) {
+            // A SocketChannel closes itself when written from an interrupted thread, and DiPlay
+            // interrupts its threads when a connection ends: write with the flag cleared, then restore it.
+            val interrupted = Thread.interrupted()
             try {
                 while (buffers.any { it.hasRemaining() }) ch.write(buffers)
             } catch (e: IOException) {
-                Log.w("shell write failed: ${e.message}")
+                // Not Log.w: that writes to the shell again and recursed until the stack overflowed.
+                System.err.println("shell write failed: $e")
+            } finally {
+                if (interrupted) Thread.currentThread().interrupt()
             }
         }
     }
