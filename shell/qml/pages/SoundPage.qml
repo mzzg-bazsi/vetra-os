@@ -82,7 +82,9 @@ Column {
             VButton {
                 required property var modelData
                 text: modelData.label
-                onClicked: for (let i = 0; i < modelData.v.length; ++i) Settings["eq" + i] = modelData.v[i]
+                onClicked: {
+                    for (let i = 0; i < modelData.v.length; ++i) Settings["eq" + i] = modelData.v[i]
+                }
             }
         }
     }
